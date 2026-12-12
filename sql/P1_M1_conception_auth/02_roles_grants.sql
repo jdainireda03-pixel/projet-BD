@@ -123,8 +123,8 @@ CREATE OR REPLACE PROCEDURE sp_creer_utilisateur(
     IN  p_mot_de_passe_hash VARCHAR,
     IN  p_email             VARCHAR,
     IN  p_code_role         VARCHAR,
-    IN  p_id_etudiant       INT DEFAULT NULL,
-    IN  p_id_parrain        INT DEFAULT NULL,
+    IN  p_id_etudiant       INT,
+    IN  p_id_parrain        INT,
     OUT p_id_utilisateur    INT
 )
 LANGUAGE plpgsql
@@ -202,7 +202,7 @@ GROUP BY u.id_utilisateur, u.login, u.email, r.code, r.libelle, u.actif, u.verro
 
 GRANT SELECT ON v_permissions_utilisateur TO app_rw, app_ro, app_admin;
 GRANT EXECUTE ON FUNCTION fn_verifier_permission(INT, VARCHAR) TO app_rw, app_ro, app_admin;
-GRANT EXECUTE ON PROCEDURE sp_creer_utilisateur(VARCHAR, VARCHAR, VARCHAR, VARCHAR, INT, INT) TO app_rw, app_admin;
+GRANT EXECUTE ON PROCEDURE sp_creer_utilisateur TO app_rw, app_admin;
 GRANT EXECUTE ON PROCEDURE sp_verrouiller_compte(INT, INT) TO app_rw, app_admin;
 
 -- 6. Données de référence initiales (rôles et permissions)
