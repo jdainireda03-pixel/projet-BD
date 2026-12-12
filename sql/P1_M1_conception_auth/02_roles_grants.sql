@@ -1,0 +1,13 @@
+-- =============================================================================
+-- P1 | Module : M1 (Rôles PostgreSQL, privilèges, fonctions et RLS)
+-- Fichier : 02_roles_grants.sql
+-- Objets attendus :
+--   - Rôles : app_rw (DML), app_ro (reporting), app_admin (DDL)
+--   - REVOKE ALL ON PUBLIC + GRANT/REVOKE par table
+--   - Option RLS sur club et activite (current_setting('app.club_id'))
+--   - fn_verifier_permission(id_utilisateur, code_permission) RETURNS boolean
+--   - sp_creer_utilisateur, sp_verrouiller_compte
+--   - v_permissions_utilisateur
+-- =============================================================================
+
+-- TODO (P1 - Semaine 3-5) : Implémenter les rôles, privilèges et objets M1.

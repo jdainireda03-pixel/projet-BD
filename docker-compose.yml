@@ -1,0 +1,25 @@
+# Squelette Docker Compose (à compléter par P1 - Semaine 3)
+services:
+  db:
+    image: postgres:15-alpine
+    container_name: projet_bd_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-parauniversitaire}
+      POSTGRES_USER: ${POSTGRES_USER:-app_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_secure_password}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-app_admin} -d ${POSTGRES_DB:-parauniversitaire}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # api: (à configurer par P1 selon la pile choisie)
+  # frontend: (à configurer par P1 selon la pile choisie)
+
+volumes:
+  pgdata:

@@ -1,0 +1,13 @@
+-- =============================================================================
+-- P4 | Module : M4 (Activités et cycle de vie)
+-- Fichier : 30_activites.sql
+-- Objets attendus :
+--   - Tables : type_activite, activite, intervenant, activite_intervenant,
+--              presence, activite_fichier, transition_etat
+--   - Déclencheur : trg_activite_etat
+--   - Procédures : sp_soumettre_activite, sp_marquer_realisee, sp_annuler_activite
+--   - Fonction : fn_conflit_club
+--   - Index : idx_activite_club_etat, idx_activite_dates, index GiST sur tsrange
+-- =============================================================================
+
+-- TODO (P4 - Semaines 2-5) : Implémenter le cœur métier des activités.

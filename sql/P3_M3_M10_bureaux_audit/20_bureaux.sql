@@ -1,0 +1,12 @@
+-- =============================================================================
+-- P3 | Module : M3 (Bureaux et mandats)
+-- Fichier : 20_bureaux.sql
+-- Objets attendus :
+--   - Tables : mandat, poste, bureau_membre
+--   - Contrainte EXCLUDE USING gist (id_club WITH =, daterange(date_debut, date_fin, '[]') WITH &&) WHERE (etat='EN_COURS')
+--   - Déclencheur : trg_bureau_membre_check
+--   - Procédures : sp_clore_mandat, sp_ouvrir_mandat
+--   - Vues : v_bureau_courant, v_historique_bureaux
+-- =============================================================================
+
+-- TODO (P3 - Semaines 3-5) : Implémenter les objets M3.

@@ -1,0 +1,14 @@
+-- =============================================================================
+-- P6 | Modules : M8 & M9 (Documents, vues analytiques et tableau de bord)
+-- Fichier : 50_stats_vues.sql
+-- Objets attendus :
+--   - Tables : modele_document, document_genere
+--   - Séquence : seq_ref_document
+--   - Vues matérialisées : mv_stats_club_annee, mv_stats_mensuelles
+--   - Vues : v_kpi_global, v_stats_club, v_evolution_mensuelle, v_budget_comparatif
+--   - Fonctions : fn_donnees_trombinoscope(id_club), fn_donnees_affiche(id_activite)
+--   - Procédure : sp_enregistrer_document
+--   - Index sur document_genere(id_activite) et (type, genere_le)
+-- =============================================================================
+
+-- TODO (P6 - Semaines 3-6) : Implémenter documents, vues et vues matérialisées.

@@ -1,0 +1,13 @@
+-- =============================================================================
+-- P5 | Module : M5 (Salles et réservations)
+-- Fichier : 40_salles_reservations.sql
+-- Objets attendus :
+--   - Tables : batiment, salle, reservation, indisponibilite_salle
+--   - Contrainte ex_no_overlap : EXCLUDE USING gist (id_salle WITH =, tsrange(debut, fin) WITH &&) WHERE (statut = 'ACCEPTEE')
+--   - Procédures : sp_demander_reservation, sp_traiter_reservation (SERIALIZABLE / verrou ligne)
+--   - Fonction : fn_salles_libres(debut, fin, capacite_min)
+--   - Vues : v_planning_salle, v_taux_occupation_salle
+--   - Index : idx_reservation_salle_debut, index partiel statut = 'EN_ATTENTE'
+-- =============================================================================
+
+-- TODO (P5 - Semaines 2-5) : Implémenter salles et réservations transactionnelles.

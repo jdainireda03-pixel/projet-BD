@@ -1,0 +1,50 @@
+# OS & Editor
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+.idea/
+.vscode/
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+
+# Python / Backend
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Node / Frontend
+node_modules/
+dist/
+build/
+.next/
+*.log
+npm-debug.log*
+
+# Java (si applicable)
+target/
+*.class
+*.jar
+
+# Database & Backups
+*.dump
+*.bak
+pgdata/
+backups/*.sql
+backups/*.dump
+
+# Uploads & Generated PDFs (runtime)
+uploads/*
+!uploads/.gitkeep
+generated_docs/*
+!generated_docs/.gitkeep

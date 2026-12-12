@@ -1,0 +1,12 @@
+-- =============================================================================
+-- P2 | Module : M2 (Clubs, membres, ADE et marraines/parrains)
+-- Fichier : 10_club_membres.sql
+-- Objets attendus :
+--   - Tables : etudiant, club, adhesion, ade, ade_membre, parrain, parrainage
+--   - Index : idx_adhesion_club, idx_etudiant_nom, index partiel membres actifs
+--   - Vues : v_membres_actifs_club, v_effectif_club
+--   - Procédures : sp_ajouter_membre, sp_sortir_membre
+--   - Déclencheur anti-suppression physique étudiant avec historique
+-- =============================================================================
+
+-- TODO (P2 - Semaines 2-5) : Implémenter les objets M2.
