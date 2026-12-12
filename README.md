@@ -1,6 +1,6 @@
 # Application de Gestion des Activités Parauniversitaires
 
-**Projet SGBDR — Cycle d'Ingénieur — ENSET Casablanca**
+**Projet SGBDR — Cycle d'Ingénieur — ENSET Mohammadia**
 
 ---
 
