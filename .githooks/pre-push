@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Empêche tout push direct vers la branche main.
+# Chaque contributeur doit travailler sur sa propre branche (ex. feature/Pn-module).
+
+set -euo pipefail
+
+PROTECTED_BRANCHES=("main")
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  branch_name="${remote_ref#refs/heads/}"
+  for protected in "${PROTECTED_BRANCHES[@]}"; do
+    if [[ "$branch_name" == "$protected" ]]; then
+      echo "ERREUR : Le push direct vers '$protected' est interdit." >&2
+      echo "Créez votre propre branche à partir de 'develop' :" >&2
+      echo "  git checkout develop && git checkout -b feature/Pn-module" >&2
+      echo "Puis ouvrez une Pull Request sur GitHub pour la relecture croisée." >&2
+      exit 1
+    fi
+  done
+done
+
+exit 0

@@ -2,10 +2,25 @@
 
 ## 1. Workflow Git
 
-- **`main`** : réservée aux versions stables. Aucun push direct.
+- **`main`** : réservée aux versions stables. Aucun push direct (bloqué par le hook `pre-push` et la protection de branche GitHub).
 - **`develop`** : branche d'intégration.
-- **`feature/Pn-module`** : une branche par tâche/module (ex. `feature/P1-auth`, `feature/P2-clubs`, `feature/P3-bureaux-audit`, `feature/P4-activites`, `feature/P5-salles-validation`, `feature/P6-documents-dashboard`).
-- Fusion dans `develop` par **Pull Request** relue par le binôme assigné.
+- **`feature/Pn-module`** : chaque contributeur doit créer sa propre branche à partir de `develop` (ex. `feature/P1-auth`, `feature/P2-clubs`, `feature/P3-bureaux-audit`, `feature/P4-activites`, `feature/P5-salles-validation`, `feature/P6-documents-dashboard`).
+- Fusion par **Pull Request** relue par le binôme assigné.
+
+### Activation des règles Git locales (obligatoire après clone)
+
+```bash
+git config core.hooksPath .githooks
+```
+
+Ce hook empêche tout `git push` direct vers `main`. Pour travailler sur votre tâche :
+
+```bash
+git checkout develop
+git pull origin develop
+git checkout -b feature/Pn-module
+git push -u origin feature/Pn-module
+```
 
 ### Relecture croisée
 
