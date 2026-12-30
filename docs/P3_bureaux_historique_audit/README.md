@@ -1,24 +1,25 @@
-# P3 — Bureaux, mandats, historique et audit
+# P3 — Bureaux, mandats et historique
 
-- **Modules** : M3, M10
-- **Branche Git** : `feature/P3-bureaux-audit` (relecture par **P2**)
-- **Relecture assignée** : relit **P2** et **P6**
+## État de réalisation
 
-## Livrables attendus
+Les fonctions métier des mandats et de l’archivage sont disponibles sous PostgreSQL 15. Les routes et composants d’interface sont des modules à intégrer à l’application commune, dont la pile reste à définir dans ce dépôt. Le journal d’audit, son écran et son API restent à réaliser. La route HTTP de lancement de l’archivage reste à raccorder à l’application hôte.
 
-- **SQL (`sql/P3_M3_M10_bureaux_audit/`)** :
-  - `20_bureaux.sql` : tables `mandat`, `poste`, `bureau_membre`, contrainte d'exclusion GiST (`btree_gist`) sur un seul mandat `EN_COURS` par club, `trg_bureau_membre_check`, `sp_clore_mandat`, `sp_ouvrir_mandat`, vues `v_bureau_courant`, `v_historique_bureaux`
-  - `21_audit.sql` : table `journal_audit`, fonction déclencheur générique `trg_audit()` (attachée à `club`, `adhesion`, `mandat`, `activite`, `reservation`, `validation`, `utilisateur`), index `(table_nom, date_op)`
-  - `22_archivage.sql` : table `archive_activite`, procédure `sp_archiver_activites(annee)`, vue `v_historique_activites`
-  - `23_jeu_essai_bureaux.sql` : jeu d'essai bureaux sur 3 années
-- **API (`backend/modules/P3_M3_M10_bureaux_audit/`)** :
-  - CRUD `/clubs/{id}/mandates`, `POST /mandates/{id}/members`, `DELETE /mandates/{id}/members/{poste}`
-  - `GET /history/activities`, `GET /history/bureaux`, `GET /audit` (ADMIN et RVE)
-  - `POST /archive/run?annee=` (RVE)
-- **Interface (`frontend/modules/P3_M3_M10_bureaux_audit/`)** :
-  - Écran « Bureau » dans la fiche club (postes avec photo, changement de titulaire, nouveau mandat)
-  - Écran « Historique » avec filtres et export ; écran « Journal d'audit » en lecture seule (avant/après)
-- **Tests (`tests/P3_M3_M10_bureaux_audit/`)** :
-  - Refus d'un second mandat actif pour le même club
-  - Refus d'un non-adhérent au bureau ; unicité du titulaire d'un poste
-  - Trace d'audit sur modification d'activité ; idempotence de l'archivage ; tests de charge sur `journal_audit`
+## SQL
+
+Après `01_schema.sql`, exécuter les scripts P3 dans l’ordre numérique. `20_bureaux.sql` utilise les tables du schéma initial et crée la contrainte de chevauchement, les postes, les déclencheurs métier, les procédures et les vues. `22_archivage.sql` crée la procédure d’archivage et la vue historique. `23_jeu_essai_bureaux.sql` ajoute un club fictif et trois années de mandats. `21_audit.sql` reste à compléter.
+
+Un titulaire doit être adhérent actif du club à la date de référence. Pour un mandat terminé, cette date est son début. Pour un mandat en cours, il s’agit de la plus tardive entre aujourd’hui et son début. La procédure `sp_ouvrir_mandat` termine le mandat en cours du club dans la même transaction. Les dates prévues du mandat terminé sont conservées.
+
+L’archivage utilise l’année civile de début de l’activité. `CALL sp_archiver_activites(2025)` copie les activités clôturées et leur bilan dans `audit.archive_activite`, puis passe leur état à `ARCHIVEE`. Une nouvelle exécution ne crée pas de copie supplémentaire. La vue historique réunit les activités courantes et les copies archivées.
+
+## API et interface
+
+`backend/modules/P3_M3_M10_bureaux_audit/bureaux.mjs` exporte `monterBureaux(router, pool)` pour un routeur compatible Express et un pool PostgreSQL. Les routes couvrent les mandats d’un club, les titulaires et les historiques des bureaux et activités. `archiverActivites(pool, annee)` exécute la procédure d’archivage pour le traitement annuel de l’application hôte.
+
+`frontend/modules/P3_M3_M10_bureaux_audit/bureaux.js` exporte `afficherBureau(element, idClub, base)`, `afficherHistorique(element, base)` et `afficherHistoriqueBureaux(element, base)`. `base` est le préfixe des routes de l’API. Le bureau permet la création et la modification des mandats, l’affectation et le retrait des titulaires. L’historique des activités propose des filtres et un export CSV.
+
+## Vérification
+
+Sur une base de test initialisée, exécuter `tests/P3_M3_M10_bureaux_audit/test_bureaux.sql` avec `psql -v ON_ERROR_STOP=1`. Les données de test sont annulées en fin de transaction. Le test d’archivage nécessite un utilisateur de référence dans la base et signale son absence par un avis.
+
+Les tests des routes avec un pool simulé s’exécutent avec `node --test tests/P3_M3_M10_bureaux_audit/test_bureaux.mjs`. Le raccordement au serveur et au layout communs reste à vérifier avec les autres modules.
