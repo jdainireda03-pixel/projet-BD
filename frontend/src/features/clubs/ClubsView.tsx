@@ -610,12 +610,12 @@ export function ClubsView({ user, onOpenActivity, onRolePotentiallyChanged }: Cl
                     id="mandate-select"
                     value={selectedMandateId ?? ''}
                     onChange={(e) => setSelectedMandateId(Number(e.target.value))}
-                    className="control-input h-8 text-[13px] font-mono-tabular"
+                    className="control-input text-[13px] font-mono-tabular"
                     disabled={mandates.length === 0}
                   >
                     {mandates.map((m) => (
                       <option key={m.id_mandat} value={m.id_mandat}>
-                        {m.annee_univ} ({formatShortDate(m.date_debut)} – {formatShortDate(m.date_fin)}) · {m.etat}
+                        {m.annee_univ} ({formatShortDate(m.date_debut)} – {formatShortDate(m.date_fin)})
                       </option>
                     ))}
                   </select>
@@ -646,16 +646,24 @@ export function ClubsView({ user, onOpenActivity, onRolePotentiallyChanged }: Cl
                   {mandateDetail.postes.map((poste) => {
                     const holder = holdersByPoste.get(poste.id_poste);
                     const isOpen = mandateDetail.etat === 'EN_COURS';
+                    const isMissingRequired = Boolean(poste.obligatoire && !holder && isOpen);
                     return (
                       <div
                         key={poste.id_poste}
-                        className="rounded-xl border border-[#111827]/8 bg-[#f5f7fa] p-4 flex flex-col justify-between gap-3"
+                        className={[
+                          'rounded-xl border p-4 flex flex-col justify-between gap-3',
+                          isMissingRequired
+                            ? 'border-[#b45309]/35 bg-[#b45309]/5'
+                            : 'border-[#111827]/8 bg-[#f5f7fa]',
+                        ].join(' ')}
                       >
                         <div>
                           <div className="flex items-center justify-between gap-2">
                             <p className="text-[13px] font-medium text-[#111827]">{poste.libelle}</p>
                             {poste.obligatoire && (
-                              <span className="text-[11px] text-[#6b7487]">Obligatoire</span>
+                              <span className={isMissingRequired ? 'text-[11px] font-medium text-[#b45309]' : 'text-[11px] text-[#6b7487]'}>
+                                {isMissingRequired ? 'À pourvoir' : 'Obligatoire'}
+                              </span>
                             )}
                           </div>
                           {holder ? (
@@ -668,7 +676,9 @@ export function ClubsView({ user, onOpenActivity, onRolePotentiallyChanged }: Cl
                               )}
                             </div>
                           ) : (
-                            <p className="mt-2 text-[13px] text-[#6b7487]">Poste vacant</p>
+                            <p className={isMissingRequired ? 'mt-2 text-[13px] text-[#b45309]' : 'mt-2 text-[13px] text-[#6b7487]'}>
+                              Poste vacant
+                            </p>
                           )}
                         </div>
 
@@ -966,7 +976,9 @@ export function ClubsView({ user, onOpenActivity, onRolePotentiallyChanged }: Cl
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {clubs.map((club) => (
+          {[...clubs]
+            .sort((a, b) => a.nom.localeCompare(b.nom, 'fr', { sensitivity: 'base' }))
+            .map((club) => (
             <button
               key={club.id_club}
               type="button"

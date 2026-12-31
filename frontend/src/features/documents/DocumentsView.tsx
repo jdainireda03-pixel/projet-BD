@@ -437,7 +437,7 @@ export function DocumentsView({
                   >
                     {students.map((st) => (
                       <option key={st.id_etudiant} value={st.id_etudiant}>
-                        {st.nom} {st.prenom} — {st.cne_massar} ({st.filiere} {st.annee_etude}A)
+                        {st.prenom} {st.nom} — {st.cne_massar} ({st.filiere} {st.annee_etude}A)
                       </option>
                     ))}
                   </select>
@@ -538,8 +538,8 @@ export function DocumentsView({
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Rechercher référence, club, activité"
-                className="control-input h-8 pl-8 text-[13px] w-[240px]"
+                placeholder="Rechercher réf., club, activité"
+                className="control-input h-8 pl-8 text-[13px] w-[260px]"
               />
             </div>
 

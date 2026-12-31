@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { StatusBadge } from '../../components/StatusBadge';
+import { STATUS_DOT_COLORS, StatusBadge } from '../../components/StatusBadge';
 import { fetchCalendarEvents, fetchClubs } from '../../lib/api';
 import { formatDateTime, STATUS_LABELS } from '../../lib/format';
 import type { CalendarEvent, ClubItem } from '../../types/api';
@@ -149,14 +149,14 @@ export function CalendarView({ onOpenActivity }: CalendarViewProps) {
                     key={ev.id}
                     type="button"
                     onClick={() => onOpenActivity(ev.extendedProps.id_activite)}
-                    className="w-full text-left px-2 py-1 rounded-md bg-[#edf1f6] hover:bg-[#e2e8f0] text-[11px] text-[#111827] truncate flex items-center gap-1.5 cursor-pointer transition-colors duration-150"
+                    className="w-full text-left px-2 py-1 rounded-md bg-[#edf1f6] hover:bg-[#e2e8f0] text-[11px] leading-snug text-[#111827] flex items-start gap-1.5 cursor-pointer transition-colors duration-150"
                     title={`${ev.title} (${STATUS_LABELS[ev.extendedProps.etat] || ev.extendedProps.etat})`}
                   >
                     <span
-                      className="w-1.5 h-1.5 rounded-full shrink-0"
-                      style={{ backgroundColor: ev.color || '#004b87' }}
+                      className="w-1.5 h-1.5 rounded-full shrink-0 mt-1"
+                      style={{ backgroundColor: STATUS_DOT_COLORS[ev.extendedProps.etat] || '#6b7487' }}
                     />
-                    <span className="truncate">{ev.title}</span>
+                    <span className="line-clamp-2 break-words">{ev.title}</span>
                   </button>
                 ))}
               </div>

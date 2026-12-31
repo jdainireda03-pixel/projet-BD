@@ -343,7 +343,7 @@ export function StudentsView({ user }: StudentsViewProps) {
                             )}
                           </div>
                           <span className="font-medium text-[#111827]">
-                            {st.nom} {st.prenom}
+                            {st.prenom} {st.nom}
                           </span>
                         </div>
                       </td>

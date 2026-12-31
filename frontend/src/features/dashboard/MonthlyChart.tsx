@@ -113,7 +113,7 @@ export function MonthlyChart({ rows, selectedYear }: MonthlyChartProps) {
                   const point = payload[0].payload as AggregatedMonth;
                   return (
                     <div className="rounded-lg border border-[#111827]/10 bg-white px-3 py-2.5 shadow-[0_8px_24px_rgba(17,24,39,0.08)] text-[12px] space-y-1">
-                      <p className="font-medium text-[#111827] font-mono-tabular">{point.annee_mois}</p>
+                      <p className="font-medium text-[#111827] font-mono-tabular">{point.label}</p>
                       <div className="flex items-center justify-between gap-6 text-[#4b5565]">
                         <span>Total activités</span>
                         <span className="font-mono-tabular text-[#111827] font-medium">

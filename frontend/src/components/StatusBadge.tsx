@@ -1,6 +1,6 @@
 import { STATUS_LABELS } from '../lib/format';
 
-const DOT_COLORS: Record<string, string> = {
+export const STATUS_DOT_COLORS: Record<string, string> = {
   ACTIF: '#16a34a',
   DESACTIVE: '#94a3b8',
   VALIDEE: '#004b87',
@@ -32,7 +32,7 @@ interface StatusBadgeProps {
 }
 
 export function StatusBadge({ status }: StatusBadgeProps) {
-  const dot = DOT_COLORS[status] || '#6b7487';
+  const dot = STATUS_DOT_COLORS[status] || '#6b7487';
   const label = STATUS_LABELS[status] || status;
 
   return (

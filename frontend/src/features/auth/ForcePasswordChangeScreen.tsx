@@ -105,32 +105,38 @@ export function ForcePasswordChangeScreen({
               <label htmlFor="first-pw-new" className="block text-[13px] font-medium text-[#111827]">
                 Nouveau mot de passe (8 caractères minimum)
               </label>
-              <input
-                id="first-pw-new"
-                type="password"
-                required
-                minLength={8}
-                autoComplete="new-password"
-                value={newPw}
-                onChange={(e) => setNewPw(e.target.value)}
-                className="control-input w-full"
-              />
+              <div className="relative">
+                <Lock size={16} strokeWidth={1.5} className="text-[#6b7487] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  id="first-pw-new"
+                  type="password"
+                  required
+                  minLength={8}
+                  autoComplete="new-password"
+                  value={newPw}
+                  onChange={(e) => setNewPw(e.target.value)}
+                  className="control-input w-full pl-9"
+                />
+              </div>
             </div>
 
             <div className="space-y-1.5">
               <label htmlFor="first-pw-confirm" className="block text-[13px] font-medium text-[#111827]">
                 Confirmer le nouveau mot de passe
               </label>
-              <input
-                id="first-pw-confirm"
-                type="password"
-                required
-                minLength={8}
-                autoComplete="new-password"
-                value={confirmPw}
-                onChange={(e) => setConfirmPw(e.target.value)}
-                className="control-input w-full"
-              />
+              <div className="relative">
+                <Lock size={16} strokeWidth={1.5} className="text-[#6b7487] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  id="first-pw-confirm"
+                  type="password"
+                  required
+                  minLength={8}
+                  autoComplete="new-password"
+                  value={confirmPw}
+                  onChange={(e) => setConfirmPw(e.target.value)}
+                  className="control-input w-full pl-9"
+                />
+              </div>
             </div>
 
             {error && (
