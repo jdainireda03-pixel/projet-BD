@@ -4,17 +4,21 @@
 -- SGBD    : PostgreSQL 15
 -- =============================================================================
 
--- 1. Rôles PostgreSQL (création idempotente)
+-- 1. Rôles PostgreSQL (création idempotente avec LOGIN pour app_rw/app_ro)
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_admin') THEN
         CREATE ROLE app_admin NOLOGIN;
     END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_rw') THEN
-        CREATE ROLE app_rw NOLOGIN;
+        CREATE ROLE app_rw LOGIN PASSWORD 'change_me_rw_password';
+    ELSE
+        ALTER ROLE app_rw WITH LOGIN PASSWORD 'change_me_rw_password';
     END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_ro') THEN
-        CREATE ROLE app_ro NOLOGIN;
+        CREATE ROLE app_ro LOGIN PASSWORD 'change_me_ro_password';
+    ELSE
+        ALTER ROLE app_ro WITH LOGIN PASSWORD 'change_me_ro_password';
     END IF;
 END
 $$;
@@ -277,7 +281,7 @@ INSERT INTO role_permission (id_role, id_permission)
 SELECT r.id_role, p.id_permission
 FROM role r
 JOIN permission p ON p.code IN (
-    'CLUB_LIRE', 'ACTIVITE_CREER', 'ACTIVITE_BILAN', 'RESERVATION_DEMANDER', 'DOCUMENT_GENERER'
+    'CLUB_LIRE', 'ACTIVITE_CREER', 'ACTIVITE_SOUMETTRE', 'ACTIVITE_BILAN', 'RESERVATION_DEMANDER', 'DOCUMENT_GENERER'
 )
 WHERE r.code = 'BUREAU'
 ON CONFLICT DO NOTHING;

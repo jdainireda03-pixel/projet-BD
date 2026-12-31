@@ -1,24 +1,22 @@
-# P3 — Bureaux, mandats, historique et audit
+# P3 — Bureaux, mandats, historique et audit (M3 & M10)
 
-- **Modules** : M3, M10
-- **Branche Git** : `feature/P3-bureaux-audit` (relecture par **P2**)
-- **Relecture assignée** : relit **P2** et **P6**
+## État de réalisation
 
-## Livrables attendus
+Le module P3 est complet côté base de données et API FastAPI :
 
-- **SQL (`sql/P3_M3_M10_bureaux_audit/`)** :
-  - `20_bureaux.sql` : tables `mandat`, `poste`, `bureau_membre`, contrainte d'exclusion GiST (`btree_gist`) sur un seul mandat `EN_COURS` par club, `trg_bureau_membre_check`, `sp_clore_mandat`, `sp_ouvrir_mandat`, vues `v_bureau_courant`, `v_historique_bureaux`
-  - `21_audit.sql` : table `journal_audit`, fonction déclencheur générique `trg_audit()` (attachée à `club`, `adhesion`, `mandat`, `activite`, `reservation`, `validation`, `utilisateur`), index `(table_nom, date_op)`
-  - `22_archivage.sql` : table `archive_activite`, procédure `sp_archiver_activites(annee)`, vue `v_historique_activites`
-  - `23_jeu_essai_bureaux.sql` : jeu d'essai bureaux sur 3 années
-- **API (`backend/modules/P3_M3_M10_bureaux_audit/`)** :
-  - CRUD `/clubs/{id}/mandates`, `POST /mandates/{id}/members`, `DELETE /mandates/{id}/members/{poste}`
-  - `GET /history/activities`, `GET /history/bureaux`, `GET /audit` (ADMIN et RVE)
-  - `POST /archive/run?annee=` (RVE)
-- **Interface (`frontend/modules/P3_M3_M10_bureaux_audit/`)** :
-  - Écran « Bureau » dans la fiche club (postes avec photo, changement de titulaire, nouveau mandat)
-  - Écran « Historique » avec filtres et export ; écran « Journal d'audit » en lecture seule (avant/après)
-- **Tests (`tests/P3_M3_M10_bureaux_audit/`)** :
-  - Refus d'un second mandat actif pour le même club
-  - Refus d'un non-adhérent au bureau ; unicité du titulaire d'un poste
-  - Trace d'audit sur modification d'activité ; idempotence de l'archivage ; tests de charge sur `journal_audit`
+- **SQL (`sql/P3_M3_M10_bureaux_audit/`) :**
+  - `20_bureaux.sql` : contrainte d'exclusion GiST `ex_mandat_club_dates`, postes de bureau, déclencheurs d'appartenance au club et synchronisation `'Président'`, procédures `sp_ouvrir_mandat` / `sp_clore_mandat`, vues `v_historique_bureaux` et `v_bureau_courant` (`security_invoker = true`), et `GRANT`s pour `app_rw`/`app_ro`/`app_admin`.
+  - `21_audit.sql` : index `(table_nom, date_op DESC)` et `(id_utilisateur, date_op DESC)` sur `audit.journal_audit`, fonction déclencheur `trg_audit()` (`SECURITY DEFINER`, filtrant `mot_de_passe_hash` sur `utilisateur`, capturant `app.user_id` et `app.client_ip`) attachée aux 7 tables (`club`, `adhesion`, `mandat`, `activite`, `reservation`, `validation`, `utilisateur`).
+  - `22_archivage.sql` : procédure idempotente `sp_archiver_activites(annee)` (positionnant `app.role = 'RVE'` pour compatibilité avec `trg_activite_etat` de P4), vue `v_historique_activites`, et `GRANT`s.
+  - `23_jeu_essai_bureaux.sql` : mandats sur 3 années universitaires pour les clubs actifs (avec repli autonome si base vide).
+- **API FastAPI (`backend/modules/P3_M3_M10_bureaux_audit/routers.py`) :**
+  - `GET/POST /clubs/{id}/mandates`, `GET/PATCH/DELETE /mandates/{id}`, `POST /mandates/{id}/close`, `POST /mandates/{id}/members`, `DELETE /mandates/{id}/members/{poste}`
+  - `GET /history/bureaux?club=`, `GET /history/activities?club=&annee=&type=`
+  - `GET /audit?table=&user=&du=&au=` (`AUDIT_LIRE`)
+  - `POST /archive/run?annee=` (`ARCHIVE_EXECUTER`)
+
+## Vérification
+
+- Tests SQL : `tests/P3_M3_M10_bureaux_audit/test_bureaux.sql` et `tests/P3_M3_M10_bureaux_audit/test_m3_m10_audit_sql.sql`
+- Test de charge audit (10 000 lignes) : `tests/P3_M3_M10_bureaux_audit/benchmark_audit_load.sql`
+- Tests API (`pytest`) : `tests/P3_M3_M10_bureaux_audit/test_m3_m10_api.py`

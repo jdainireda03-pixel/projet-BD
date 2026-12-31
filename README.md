@@ -76,8 +76,21 @@ projet-BD/
 
 ---
 
-## Démarrage rapide (après implémentation)
+## Démarrage rapide (Base de données + API unifiée)
 
 1. Copier `.env.example` vers `.env` et adapter les identifiants.
 2. Lancer PostgreSQL 15 via `docker compose up -d db`.
-3. Exécuter les scripts SQL dans l'ordre avec `./scripts/db/init_db.sh`.
+3. Exécuter les scripts SQL dans l'ordre avec `./scripts/db/init_db.sh` (ou `./scripts/db/reset_db.sh` pour réinitialiser).
+4. Lancer l'API unifiée FastAPI via `docker compose up -d --build api` (documentation OpenAPI disponible sur `http://localhost:8000/docs`).
+
+### Comptes de démonstration (`99_jeu_essai_complet.sql`)
+
+| Login | Rôle | Mot de passe (dev) |
+| :--- | :--- | :--- |
+| `admin` | `ADMIN` | `Admin@2026!` |
+| `rve_demo` | `RVE` | `Demo@2026!` |
+| `admin_salles` | `ADMINISTRATION` | `Demo@2026!` |
+| `president_csr` | `PRESIDENT` | `Demo@2026!` |
+| `bureau_csr` | `BUREAU` | `Demo@2026!` |
+| `etudiant_demo` | `ETUDIANT` | `Demo@2026!` |
+| `parrain_demo` | `PARRAIN` | `Demo@2026!` |
