@@ -517,7 +517,19 @@ class PortablePostgres:
         self.started = False
 
 
-def build_unified_asgi_app(frontend_dist: Path, upload_dir: Path):
+def focus_existing_instance(url: str) -> bool:
+    req = urllib.request.Request(f"{url}/__desktop/focus", data=b"", method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=1.5) as resp:
+            if 200 <= resp.status < 400:
+                payload = json.loads(resp.read().decode("utf-8"))
+                return bool(payload.get("focused"))
+    except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError, ValueError):
+        pass
+    return False
+
+
+def build_unified_asgi_app(frontend_dist: Path, upload_dir: Path, window_holder: dict | None = None):
     """Wrap the existing FastAPI backend under /api while serving React SPA at /."""
     from fastapi import FastAPI
     from fastapi.responses import FileResponse, JSONResponse
@@ -533,6 +545,18 @@ def build_unified_asgi_app(frontend_dist: Path, upload_dir: Path):
     if assets_dir.exists():
         wrapper.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")
 
+    @wrapper.post("/__desktop/focus", include_in_schema=False)
+    def focus_window():
+        win = (window_holder or {}).get("window")
+        if win is None:
+            return {"focused": False}
+        try:
+            win.restore()
+            win.show()
+            return {"focused": True}
+        except Exception:  # noqa: BLE001
+            return {"focused": False}
+
     dist_root = frontend_dist.resolve()
     index_file = dist_root / "index.html"
 
@@ -547,6 +571,61 @@ def build_unified_asgi_app(frontend_dist: Path, upload_dir: Path):
         return JSONResponse({"error": "Frontend build introuvable"}, status_code=500)
 
     return wrapper
+
+
+def run_native_window(
+    app_url: str,
+    storage_dir: Path,
+    icon_path: Path | None,
+    window_holder: dict,
+    logger: logging.Logger,
+) -> bool:
+    """Open the React app inside a native OS window (Edge WebView2 on Windows).
+
+    Returns True when the native window ran and closed cleanly, or False when
+    pywebview/WebView2 is unavailable so the caller can fall back to the browser.
+    """
+    try:
+        import webview
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("pywebview indisponible (%s) — bascule vers le navigateur.", exc)
+        return False
+
+    try:
+        storage_dir.mkdir(parents=True, exist_ok=True)
+        webview.settings["ALLOW_DOWNLOADS"] = True
+        webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
+
+        window = webview.create_window(
+            title="ENSET Vie Étudiante — Gestion des Activités Parauniversitaires",
+            url=app_url,
+            width=1366,
+            height=860,
+            min_size=(1024, 680),
+            resizable=True,
+            text_select=True,
+            background_color="#f5f7fa",
+        )
+        window_holder["window"] = window
+
+        start_kwargs: dict = {
+            "private_mode": False,
+            "storage_path": str(storage_dir),
+            "debug": False,
+        }
+        if is_windows():
+            start_kwargs["gui"] = "edgechromium"
+        if icon_path is not None and icon_path.exists():
+            start_kwargs["icon"] = str(icon_path)
+
+        logger.info("Ouverture de la fenêtre native ENSET Vie Étudiante (%s).", app_url)
+        webview.start(**start_kwargs)
+        window_holder["window"] = None
+        return True
+    except Exception as exc:  # noqa: BLE001
+        window_holder["window"] = None
+        logger.exception("Impossible d'ouvrir la fenêtre native (%s) — bascule vers le navigateur.", exc)
+        return False
 
 
 def run_smoke_test(base_url: str, logger: logging.Logger) -> None:
@@ -681,7 +760,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--smoke-test", action="store_true", help="Vérifie l'application puis quitte")
     parser.add_argument("--reset-db", action="store_true", help="Réinitialise la base de démonstration")
     parser.add_argument("--serve-only", action="store_true", help="Utilise un PostgreSQL déjà démarré")
-    parser.add_argument("--no-browser", action="store_true", help="N'ouvre pas automatiquement le navigateur")
+    parser.add_argument("--browser", action="store_true", help="Ouvre dans le navigateur par défaut au lieu de la fenêtre native")
+    parser.add_argument("--no-browser", action="store_true", help="N'ouvre pas automatiquement le navigateur (mode --browser)")
     return parser.parse_args()
 
 
@@ -691,6 +771,7 @@ def main() -> int:
     log_dir = data_dir / "logs"
     upload_dir = data_dir / "uploads"
     pgdata_dir = data_dir / "pgdata"
+    webview_dir = data_dir / "webview"
     env_file = data_dir / "runtime.env"
     instance_file = data_dir / "instance.json"
 
@@ -705,13 +786,17 @@ def main() -> int:
     frontend_dist = get_resource_path("frontend_dist", "frontend/dist")
     sql_dir = get_resource_path("sql", "sql")
     pgsql_dir = get_resource_path("pgsql", "pgsql")
+    icon_path = get_resource_path("app.ico", "desktop/app.ico")
 
     if not args.smoke_test and not args.reset_db and not args.serve_only:
         existing_url = check_existing_instance(instance_file)
         if existing_url:
-            logger.info("Instance déjà active sur %s — ouverture du navigateur.", existing_url)
-            if not args.no_browser:
-                webbrowser.open(existing_url)
+            if focus_existing_instance(existing_url):
+                logger.info("Instance déjà active sur %s — fenêtre ramenée au premier plan.", existing_url)
+            else:
+                logger.info("Instance déjà active sur %s — ouverture du navigateur.", existing_url)
+                if not args.no_browser:
+                    webbrowser.open(existing_url)
             return 0
 
     runtime_env = load_or_create_runtime_env(env_file)
@@ -769,7 +854,8 @@ def main() -> int:
 
         import uvicorn
 
-        asgi_app = build_unified_asgi_app(frontend_dist, upload_dir)
+        window_holder: dict = {"window": None}
+        asgi_app = build_unified_asgi_app(frontend_dist, upload_dir, window_holder=window_holder)
         config = uvicorn.Config(
             asgi_app,
             host="127.0.0.1",
@@ -791,9 +877,24 @@ def main() -> int:
 
         if args.smoke_test:
             run_smoke_test(app_url, logger)
+            if is_windows():
+                import webview  # noqa: F401
+                logger.info("  [OK] Module pywebview disponible pour la fenêtre native")
             server.should_exit = True
             server_thread.join(timeout=5.0)
             return 0
+
+        if not args.browser and not args.no_browser:
+            if run_native_window(
+                app_url=app_url,
+                storage_dir=webview_dir,
+                icon_path=icon_path if icon_path.exists() else None,
+                window_holder=window_holder,
+                logger=logger,
+            ):
+                server.should_exit = True
+                server_thread.join(timeout=5.0)
+                return 0
 
         if not args.no_browser:
             webbrowser.open(app_url)

@@ -3,7 +3,7 @@
 
 import sys
 from pathlib import Path
-from PyInstaller.utils.hooks import collect_submodules
+from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 ROOT_DIR = Path(SPECPATH).resolve().parent
 BACKEND_DIR = ROOT_DIR / "backend"
@@ -19,6 +19,14 @@ datas = [
     (str(SQL_DIR), "sql"),
     (str(P6_ASSETS), "modules/P6_M8_M9_docs_dashboard/assets"),
 ]
+if ICON_FILE.exists():
+    datas.append((str(ICON_FILE), "."))
+
+for _pkg in ("webview", "pythonnet", "clr_loader"):
+    try:
+        datas += collect_data_files(_pkg)
+    except Exception:
+        pass
 
 hiddenimports = [
     "main",
@@ -43,6 +51,14 @@ hiddenimports = [
     "pydantic_settings",
     "pystray",
     "pystray._win32",
+    "webview",
+    "webview.platforms.edgechromium",
+    "webview.platforms.winforms",
+    "clr",
+    "pythonnet",
+    "clr_loader",
+    "bottle",
+    "proxy_tools",
     "PIL",
     "PIL.Image",
     "PIL.ImageDraw",
@@ -53,6 +69,10 @@ hiddenimports = [
 ]
 hiddenimports += collect_submodules("modules")
 hiddenimports += collect_submodules("core")
+try:
+    hiddenimports += collect_submodules("webview")
+except Exception:
+    pass
 
 a = Analysis(
     [str(ROOT_DIR / "desktop" / "launcher.py")],
