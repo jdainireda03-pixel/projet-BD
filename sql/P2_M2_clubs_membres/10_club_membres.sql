@@ -15,6 +15,8 @@
 -- Script rejouable (idempotent).
 -- =============================================================================
 
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+
 -- -----------------------------------------------------------------------------
 -- 1. Index
 -- -----------------------------------------------------------------------------
@@ -215,25 +217,391 @@ END;
 $$;
 
 -- -----------------------------------------------------------------------------
--- 4. Suppression logique des étudiants
+-- 4. Comptes automatiques, rôles dynamiques et suppression logique / réactivation
 -- -----------------------------------------------------------------------------
 
--- Interdit la suppression physique d'un étudiant ayant un historique.
+-- Recalcule dynamiquement le rôle applicatif d'un étudiant selon ses mandats EN_COURS :
+--   1) Titulaire du poste 'Président' dans un mandat EN_COURS (adhésion active) -> PRESIDENT
+--   2) Titulaire d'un autre poste de bureau dans un mandat EN_COURS -> BUREAU
+--   3) Sinon -> ETUDIANT
+-- Ne modifie jamais les comptes staff (ADMIN, RVE, ADMINISTRATION, PARRAIN).
+CREATE OR REPLACE FUNCTION fn_sync_student_role(p_id_etudiant INT)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_actif          BOOLEAN;
+    v_target_code    VARCHAR(30);
+    v_target_role_id INT;
+BEGIN
+    IF p_id_etudiant IS NULL THEN
+        RETURN;
+    END IF;
+
+    SELECT actif INTO v_actif
+    FROM etudiant
+    WHERE id_etudiant = p_id_etudiant;
+
+    IF COALESCE(v_actif, false) THEN
+        IF EXISTS (
+            SELECT 1
+            FROM bureau_membre bm
+            JOIN mandat m ON m.id_mandat = bm.id_mandat
+            JOIN poste p  ON p.id_poste = bm.id_poste
+            JOIN adhesion a ON a.id_club = m.id_club
+                           AND a.id_etudiant = bm.id_etudiant
+                           AND a.date_fin IS NULL
+            WHERE bm.id_etudiant = p_id_etudiant
+              AND m.etat = 'EN_COURS'
+              AND lower(p.libelle) LIKE 'président%'
+        ) THEN
+            v_target_code := 'PRESIDENT';
+        ELSIF EXISTS (
+            SELECT 1
+            FROM bureau_membre bm
+            JOIN mandat m ON m.id_mandat = bm.id_mandat
+            JOIN adhesion a ON a.id_club = m.id_club
+                           AND a.id_etudiant = bm.id_etudiant
+                           AND a.date_fin IS NULL
+            WHERE bm.id_etudiant = p_id_etudiant
+              AND m.etat = 'EN_COURS'
+        ) THEN
+            v_target_code := 'BUREAU';
+        ELSE
+            v_target_code := 'ETUDIANT';
+        END IF;
+    ELSE
+        v_target_code := 'ETUDIANT';
+    END IF;
+
+    SELECT id_role INTO v_target_role_id
+    FROM role
+    WHERE code = v_target_code;
+
+    IF v_target_role_id IS NULL THEN
+        RETURN;
+    END IF;
+
+    UPDATE utilisateur u
+    SET id_role = v_target_role_id
+    FROM role r
+    WHERE u.id_etudiant = p_id_etudiant
+      AND u.id_role = r.id_role
+      AND r.code IN ('ETUDIANT', 'BUREAU', 'PRESIDENT')
+      AND u.id_role <> v_target_role_id;
+END;
+$$;
+
+-- Provisionnement et synchronisation automatiques du compte utilisateur d'un étudiant :
+--   - INSERT : crée le compte ETUDIANT (login = email, mdp initial = ENSET@<cne_massar>, doit_changer_mdp = true)
+--   - UPDATE : synchronise email/login, mdp initial si CNE corrigé avant 1re connexion, statut actif & bureaux
+CREATE OR REPLACE FUNCTION fn_trg_etudiant_sync_utilisateur()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_role_etud INT;
+    v_new_email VARCHAR(150);
+    v_old_email VARCHAR(150);
+    v_new_cne   VARCHAR(30);
+    v_old_cne   VARCHAR(30);
+BEGIN
+    SELECT id_role INTO v_role_etud
+    FROM role
+    WHERE code = 'ETUDIANT';
+
+    v_new_email := lower(btrim(NEW.email));
+    v_new_cne   := btrim(NEW.cne_massar);
+
+    IF TG_OP = 'INSERT' THEN
+        IF v_role_etud IS NOT NULL
+           AND NOT EXISTS (
+               SELECT 1
+               FROM utilisateur u
+               WHERE u.id_etudiant = NEW.id_etudiant
+                  OR lower(u.login) = v_new_email
+                  OR lower(u.email) = v_new_email
+           ) THEN
+            INSERT INTO utilisateur (
+                login, mot_de_passe_hash, email, id_role,
+                id_etudiant, actif, doit_changer_mdp
+            ) VALUES (
+                v_new_email,
+                crypt('ENSET@' || v_new_cne, gen_salt('bf', 8)),
+                v_new_email,
+                v_role_etud,
+                NEW.id_etudiant,
+                NEW.actif,
+                true
+            );
+        END IF;
+        RETURN NEW;
+    END IF;
+
+    -- TG_OP = 'UPDATE'
+    v_old_email := lower(btrim(OLD.email));
+    v_old_cne   := btrim(OLD.cne_massar);
+
+    -- Synchroniser email / login canonique si l'e-mail change
+    IF v_new_email IS DISTINCT FROM v_old_email THEN
+        UPDATE utilisateur
+        SET login = CASE WHEN lower(login) = v_old_email THEN v_new_email ELSE login END,
+            email = CASE WHEN lower(email) = v_old_email THEN v_new_email ELSE email END
+        WHERE id_etudiant = NEW.id_etudiant
+          AND (lower(login) = v_old_email OR lower(email) = v_old_email);
+    END IF;
+
+    -- Si le CNE est corrigé avant la première connexion, régénérer le mot de passe temporaire
+    IF v_new_cne IS DISTINCT FROM v_old_cne THEN
+        UPDATE utilisateur
+        SET mot_de_passe_hash = crypt('ENSET@' || v_new_cne, gen_salt('bf', 8))
+        WHERE id_etudiant = NEW.id_etudiant
+          AND doit_changer_mdp = true
+          AND derniere_connexion IS NULL;
+    END IF;
+
+    -- Synchroniser activation / désactivation du compte
+    IF NEW.actif IS DISTINCT FROM OLD.actif THEN
+        UPDATE utilisateur
+        SET actif = NEW.actif
+        WHERE id_etudiant = NEW.id_etudiant;
+
+        IF NOT NEW.actif THEN
+            UPDATE session_token
+            SET utilise = true
+            WHERE utilise = false
+              AND id_utilisateur IN (
+                  SELECT id_utilisateur FROM utilisateur WHERE id_etudiant = NEW.id_etudiant
+              );
+
+            DELETE FROM bureau_membre bm
+            USING mandat m
+            WHERE bm.id_mandat = m.id_mandat
+              AND m.etat = 'EN_COURS'
+              AND bm.id_etudiant = NEW.id_etudiant;
+        ELSIF v_role_etud IS NOT NULL
+              AND NOT EXISTS (SELECT 1 FROM utilisateur WHERE id_etudiant = NEW.id_etudiant)
+              AND NOT EXISTS (
+                  SELECT 1 FROM utilisateur
+                  WHERE lower(login) = v_new_email OR lower(email) = v_new_email
+              ) THEN
+            INSERT INTO utilisateur (
+                login, mot_de_passe_hash, email, id_role,
+                id_etudiant, actif, doit_changer_mdp
+            ) VALUES (
+                v_new_email,
+                crypt('ENSET@' || v_new_cne, gen_salt('bf', 8)),
+                v_new_email,
+                v_role_etud,
+                NEW.id_etudiant,
+                true,
+                true
+            );
+        END IF;
+
+        PERFORM fn_sync_student_role(NEW.id_etudiant);
+    END IF;
+
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_etudiant_sync_utilisateur ON etudiant;
+CREATE TRIGGER trg_etudiant_sync_utilisateur
+    AFTER INSERT OR UPDATE OF email, cne_massar, actif ON etudiant
+    FOR EACH ROW
+    EXECUTE FUNCTION fn_trg_etudiant_sync_utilisateur();
+
+-- Sortie d'un club : retire le membre de tout bureau EN_COURS de ce club et recalcule son rôle
+CREATE OR REPLACE FUNCTION fn_trg_adhesion_sync_bureau_role()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_etud_id INT;
+    v_club_id INT;
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        v_etud_id := OLD.id_etudiant;
+        v_club_id := OLD.id_club;
+
+        DELETE FROM bureau_membre bm
+        USING mandat m
+        WHERE bm.id_mandat = m.id_mandat
+          AND m.etat = 'EN_COURS'
+          AND m.id_club = v_club_id
+          AND bm.id_etudiant = v_etud_id;
+
+        PERFORM fn_sync_student_role(v_etud_id);
+        RETURN OLD;
+    END IF;
+
+    -- TG_OP = 'UPDATE' (clôture d'une adhésion)
+    IF NEW.date_fin IS NOT NULL AND NEW.date_fin IS DISTINCT FROM OLD.date_fin THEN
+        v_etud_id := NEW.id_etudiant;
+        v_club_id := NEW.id_club;
+
+        DELETE FROM bureau_membre bm
+        USING mandat m
+        WHERE bm.id_mandat = m.id_mandat
+          AND m.etat = 'EN_COURS'
+          AND m.id_club = v_club_id
+          AND bm.id_etudiant = v_etud_id
+          AND NEW.date_fin <= GREATEST(m.date_debut, CURRENT_DATE);
+
+        PERFORM fn_sync_student_role(v_etud_id);
+    END IF;
+
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_adhesion_sync_bureau_role ON adhesion;
+CREATE TRIGGER trg_adhesion_sync_bureau_role
+    AFTER UPDATE OF date_fin OR DELETE ON adhesion
+    FOR EACH ROW
+    EXECUTE FUNCTION fn_trg_adhesion_sync_bureau_role();
+
+-- Provisionnement automatique du compte PARRAIN à la création d'un encadrant
+CREATE OR REPLACE FUNCTION fn_trg_parrain_sync_utilisateur()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_role_parrain INT;
+    v_new_email    VARCHAR(150);
+    v_old_email    VARCHAR(150);
+BEGIN
+    SELECT id_role INTO v_role_parrain
+    FROM role
+    WHERE code = 'PARRAIN';
+
+    v_new_email := lower(btrim(NEW.email));
+
+    IF TG_OP = 'INSERT' THEN
+        IF v_role_parrain IS NOT NULL
+           AND NOT EXISTS (
+               SELECT 1
+               FROM utilisateur u
+               WHERE u.id_parrain = NEW.id_parrain
+                  OR lower(u.login) = v_new_email
+                  OR lower(u.email) = v_new_email
+           ) THEN
+            INSERT INTO utilisateur (
+                login, mot_de_passe_hash, email, id_role,
+                id_parrain, actif, doit_changer_mdp
+            ) VALUES (
+                v_new_email,
+                crypt('ENSET@Parrain', gen_salt('bf', 8)),
+                v_new_email,
+                v_role_parrain,
+                NEW.id_parrain,
+                true,
+                true
+            );
+        END IF;
+        RETURN NEW;
+    END IF;
+
+    v_old_email := lower(btrim(OLD.email));
+    IF v_new_email IS DISTINCT FROM v_old_email THEN
+        UPDATE utilisateur
+        SET login = CASE WHEN lower(login) = v_old_email THEN v_new_email ELSE login END,
+            email = CASE WHEN lower(email) = v_old_email THEN v_new_email ELSE email END
+        WHERE id_parrain = NEW.id_parrain
+          AND (lower(login) = v_old_email OR lower(email) = v_old_email);
+    END IF;
+
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_parrain_sync_utilisateur ON parrain;
+CREATE TRIGGER trg_parrain_sync_utilisateur
+    AFTER INSERT OR UPDATE OF email ON parrain
+    FOR EACH ROW
+    EXECUTE FUNCTION fn_trg_parrain_sync_utilisateur();
+
+-- Nettoie le compte auto-provisionné jamais utilisé lors de la suppression d'un parrain sans historique
+CREATE OR REPLACE FUNCTION fn_trg_parrain_before_delete()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+    DELETE FROM utilisateur u
+    WHERE u.id_parrain = OLD.id_parrain
+      AND u.derniere_connexion IS NULL
+      AND u.doit_changer_mdp = true
+      AND NOT EXISTS (SELECT 1 FROM session_token s   WHERE s.id_utilisateur = u.id_utilisateur)
+      AND NOT EXISTS (SELECT 1 FROM reset_token r     WHERE r.id_utilisateur = u.id_utilisateur)
+      AND NOT EXISTS (SELECT 1 FROM activite a        WHERE a.cree_par = u.id_utilisateur)
+      AND NOT EXISTS (SELECT 1 FROM bilan b           WHERE b.saisi_par = u.id_utilisateur)
+      AND NOT EXISTS (SELECT 1 FROM reservation rs    WHERE rs.demande_par = u.id_utilisateur OR rs.traite_par = u.id_utilisateur)
+      AND NOT EXISTS (SELECT 1 FROM validation v      WHERE v.id_validateur = u.id_utilisateur)
+      AND NOT EXISTS (SELECT 1 FROM document_genere d WHERE d.genere_par = u.id_utilisateur)
+      AND NOT EXISTS (SELECT 1 FROM notification n    WHERE n.id_utilisateur = u.id_utilisateur);
+    RETURN OLD;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_parrain_before_delete ON parrain;
+CREATE TRIGGER trg_parrain_before_delete
+    BEFORE DELETE ON parrain
+    FOR EACH ROW
+    EXECUTE FUNCTION fn_trg_parrain_before_delete();
+
+-- Interdit la suppression physique d'un étudiant ayant un historique métier ou un compte déjà utilisé.
+-- Un étudiant fraîchement créé sans historique et dont le compte auto-provisionné n'a jamais servi
+-- reste supprimable physiquement (son compte vierge est nettoyé automatiquement).
 CREATE OR REPLACE FUNCTION fn_trg_etudiant_no_delete()
 RETURNS TRIGGER
 LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
 AS $$
 BEGIN
     IF EXISTS (SELECT 1 FROM adhesion      WHERE id_etudiant = OLD.id_etudiant)
     OR EXISTS (SELECT 1 FROM ade_membre    WHERE id_etudiant = OLD.id_etudiant)
     OR EXISTS (SELECT 1 FROM bureau_membre WHERE id_etudiant = OLD.id_etudiant)
     OR EXISTS (SELECT 1 FROM presence      WHERE id_etudiant = OLD.id_etudiant)
-    OR EXISTS (SELECT 1 FROM utilisateur   WHERE id_etudiant = OLD.id_etudiant) THEN
+    OR EXISTS (
+        SELECT 1
+        FROM utilisateur u
+        JOIN role r ON r.id_role = u.id_role
+        WHERE u.id_etudiant = OLD.id_etudiant
+          AND (
+              u.derniere_connexion IS NOT NULL
+              OR u.doit_changer_mdp = false
+              OR r.code <> 'ETUDIANT'
+              OR EXISTS (SELECT 1 FROM session_token s   WHERE s.id_utilisateur = u.id_utilisateur)
+              OR EXISTS (SELECT 1 FROM reset_token rt    WHERE rt.id_utilisateur = u.id_utilisateur)
+              OR EXISTS (SELECT 1 FROM activite a        WHERE a.cree_par = u.id_utilisateur)
+              OR EXISTS (SELECT 1 FROM bilan b           WHERE b.saisi_par = u.id_utilisateur)
+              OR EXISTS (SELECT 1 FROM reservation rs    WHERE rs.demande_par = u.id_utilisateur OR rs.traite_par = u.id_utilisateur)
+              OR EXISTS (SELECT 1 FROM validation v      WHERE v.id_validateur = u.id_utilisateur)
+              OR EXISTS (SELECT 1 FROM document_genere d WHERE d.genere_par = u.id_utilisateur)
+              OR EXISTS (SELECT 1 FROM notification n    WHERE n.id_utilisateur = u.id_utilisateur)
+          )
+    ) THEN
         RAISE EXCEPTION
             'Suppression physique interdite : l''étudiant % possède un historique. Utilisez la suppression logique (sp_supprimer_etudiant).',
             OLD.id_etudiant
             USING ERRCODE = '23503';
     END IF;
+
+    -- Nettoyer le compte auto-provisionné vierge afin de respecter la contrainte FK
+    DELETE FROM utilisateur
+    WHERE id_etudiant = OLD.id_etudiant;
 
     RETURN OLD;
 END;
@@ -246,7 +614,8 @@ CREATE TRIGGER trg_etudiant_no_delete
     FOR EACH ROW
     EXECUTE FUNCTION fn_trg_etudiant_no_delete();
 
--- Suppression logique : désactive l'étudiant et clôture ses adhésions ouvertes.
+-- Suppression logique : désactive l'étudiant (et son compte utilisateur via déclencheur),
+-- retire ses postes de bureau en cours, et clôture ses adhésions clubs et ADE ouvertes.
 CREATE OR REPLACE PROCEDURE sp_supprimer_etudiant(
     IN p_id_etudiant INT
 )
@@ -262,17 +631,46 @@ BEGIN
             USING ERRCODE = 'P0002';
     END IF;
 
-    -- Adhésions futures non commencées : annulées
+    -- Adhésions clubs futures non commencées : annulées
     DELETE FROM adhesion
     WHERE id_etudiant = p_id_etudiant
       AND date_fin IS NULL
       AND date_debut > CURRENT_DATE;
 
-    -- Adhésions en cours : clôturées à la date du jour
+    -- Adhésions clubs en cours : clôturées à la date du jour
     UPDATE adhesion
     SET date_fin = CURRENT_DATE
     WHERE id_etudiant = p_id_etudiant
       AND date_fin IS NULL;
+
+    -- Adhésions ADE futures non commencées : annulées ; en cours : clôturées
+    DELETE FROM ade_membre
+    WHERE id_etudiant = p_id_etudiant
+      AND date_fin IS NULL
+      AND date_debut > CURRENT_DATE;
+
+    UPDATE ade_membre
+    SET date_fin = CURRENT_DATE
+    WHERE id_etudiant = p_id_etudiant
+      AND date_fin IS NULL;
+END;
+$$;
+
+-- Réactivation logique : réactive l'étudiant et son compte utilisateur associé.
+CREATE OR REPLACE PROCEDURE sp_reactiver_etudiant(
+    IN p_id_etudiant INT
+)
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    UPDATE etudiant
+    SET actif = true
+    WHERE id_etudiant = p_id_etudiant;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Étudiant introuvable : %', p_id_etudiant
+            USING ERRCODE = 'P0002';
+    END IF;
 END;
 $$;
 
@@ -420,10 +818,12 @@ $$;
 
 GRANT SELECT ON v_membres_actifs_club, v_effectif_club TO app_rw, app_ro, app_admin;
 
-GRANT EXECUTE ON PROCEDURE sp_ajouter_membre    TO app_rw, app_admin;
-GRANT EXECUTE ON PROCEDURE sp_sortir_membre     TO app_rw, app_admin;
-GRANT EXECUTE ON PROCEDURE sp_supprimer_etudiant TO app_rw, app_admin;
-GRANT EXECUTE ON PROCEDURE sp_importer_etudiants TO app_rw, app_admin;
+GRANT EXECUTE ON FUNCTION fn_sync_student_role(INT) TO app_rw, app_admin;
+GRANT EXECUTE ON PROCEDURE sp_ajouter_membre      TO app_rw, app_admin;
+GRANT EXECUTE ON PROCEDURE sp_sortir_membre       TO app_rw, app_admin;
+GRANT EXECUTE ON PROCEDURE sp_supprimer_etudiant  TO app_rw, app_admin;
+GRANT EXECUTE ON PROCEDURE sp_reactiver_etudiant  TO app_rw, app_admin;
+GRANT EXECUTE ON PROCEDURE sp_importer_etudiants  TO app_rw, app_admin;
 
 REVOKE ALL ON etudiant_import_staging, etudiant_import_rapport FROM PUBLIC;
 GRANT SELECT, INSERT, UPDATE, DELETE ON etudiant_import_staging TO app_rw;

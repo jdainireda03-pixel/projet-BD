@@ -42,10 +42,26 @@ def close_pool() -> None:
         _pool = None
 
 
+def _apply_p5_session_context(conn: Connection) -> None:
+    """Apply transaction-local PostgreSQL RLS and audit settings propagated from P1 JWT auth."""
+    from .auth import get_jwt_session_context
+
+    ctx = get_jwt_session_context()
+    if ctx is None:
+        return
+    user_id, role_code, club_id_setting, client_ip = ctx
+    conn.execute("SELECT set_config('app.user_id', %s, true)", (str(user_id),))
+    conn.execute("SELECT set_config('app.role', %s, true)", (role_code,))
+    conn.execute("SELECT set_config('app.club_id', %s, true)", (club_id_setting,))
+    if client_ip:
+        conn.execute("SELECT set_config('app.client_ip', %s, true)", (client_ip,))
+
+
 def get_db() -> Iterator[Connection]:
     """Connexion par requête : commit si succès, rollback explicite en cas d'erreur."""
     with get_pool().connection() as conn:
         try:
+            _apply_p5_session_context(conn)
             yield conn
             conn.commit()
         except Exception:
@@ -58,6 +74,7 @@ def get_serializable_db() -> Iterator[Connection]:
     with get_pool().connection() as conn:
         try:
             conn.execute("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
+            _apply_p5_session_context(conn)
             yield conn
             conn.commit()
         except Exception:

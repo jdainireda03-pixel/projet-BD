@@ -8,7 +8,7 @@ from fastapi.staticfiles import StaticFiles
 
 from core.config import get_settings
 from core.database import close_pool, get_pool
-from core.deps import CurrentUser, get_current_user
+from core.deps import CurrentUser, format_rls_club_setting, get_current_user
 from core.errors import register_exception_handlers
 from core.seed_admin import ensure_initial_admin
 
@@ -51,13 +51,25 @@ from modules.P6_M8_M9_docs_dashboard import (
 p5_auth.ALLOW_LEGACY_X_USER_ID = False
 
 
-async def _bind_p5_jwt_context(user: CurrentUser = Depends(get_current_user)):
-    """Bridge P1 JWT identity into P5's request-scoped ContextVar (event-loop context)."""
-    token = p5_auth.set_jwt_user_context(user.id_utilisateur)
+async def _bind_p5_jwt_context(
+    request: Request,
+    user: CurrentUser = Depends(get_current_user),
+):
+    """Bridge P1 JWT identity & PostgreSQL RLS session context into P5's request ContextVars."""
+    tok_uid = p5_auth.set_jwt_user_context(user.id_utilisateur)
+    client_ip = request.client.host if request.client else None
+    club_setting = format_rls_club_setting(user.role_code, user.club_ids)
+    tok_ctx = p5_auth.set_jwt_session_context(
+        user.id_utilisateur,
+        user.role_code,
+        club_setting,
+        client_ip,
+    )
     try:
         yield user
     finally:
-        p5_auth.reset_jwt_user_context(token)
+        p5_auth.reset_jwt_session_context(tok_ctx)
+        p5_auth.reset_jwt_user_context(tok_uid)
 
 
 @asynccontextmanager

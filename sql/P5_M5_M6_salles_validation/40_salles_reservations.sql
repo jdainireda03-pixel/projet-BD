@@ -319,6 +319,7 @@ DECLARE
     v_salle          salle%ROWTYPE;
     v_participants   INT;
     v_activite_etat  VARCHAR(30);
+    v_activite_tit   VARCHAR(200);
     v_conflit_indisp VARCHAR(150);
     v_conflit_res_id INT;
 BEGIN
@@ -339,8 +340,8 @@ BEGIN
     END IF;
 
     -- Vérifier l'existence de l'activité et son nombre de participants prévus
-    SELECT a.nb_participants_prevus, a.etat
-    INTO v_participants, v_activite_etat
+    SELECT a.nb_participants_prevus, a.etat, a.titre
+    INTO v_participants, v_activite_etat, v_activite_tit
     FROM activite a
     WHERE a.id_activite = p_id_activite;
 
@@ -413,6 +414,26 @@ BEGIN
         p_id_salle, p_id_activite, p_debut, p_fin, 'EN_ATTENTE', p_demande_par
     )
     RETURNING id_reservation INTO p_id_reservation;
+
+    -- Notifier les gestionnaires de salles (ADMINISTRATION)
+    IF to_regclass('public.notification') IS NOT NULL THEN
+        INSERT INTO notification (id_utilisateur, titre, message, lien)
+        SELECT u.id_utilisateur,
+               'Nouvelle demande de réservation',
+               format(
+                   'La salle "%s" a été demandée pour "%s" (%s → %s).',
+                   v_salle.nom,
+                   COALESCE(v_activite_tit, 'activité #' || p_id_activite),
+                   to_char(p_debut, 'YYYY-MM-DD HH24:MI'),
+                   to_char(p_fin, 'YYYY-MM-DD HH24:MI')
+               ),
+               '/reservations'
+        FROM utilisateur u
+        JOIN role r ON r.id_role = u.id_role
+        WHERE r.code = 'ADMINISTRATION'
+          AND u.actif = true
+          AND u.id_utilisateur <> p_demande_par;
+    END IF;
 END;
 $$;
 

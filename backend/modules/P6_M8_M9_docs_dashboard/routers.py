@@ -18,11 +18,14 @@ from modules.P6_M8_M9_docs_dashboard.pdf_service import (
     build_certificate_pdf,
     build_poster_pdf,
     build_trombinoscope_pdf,
-    persist_and_register_document,
+    generate_and_register_document,
+    resolve_stored_document_path,
 )
 
 documents_router = APIRouter(prefix="/documents", tags=["documents"])
 dashboard_router = APIRouter(prefix="/dashboard", tags=["dashboard"])
+
+ELIGIBLE_DOC_STATES = ("VALIDEE", "REALISEE", "CLOTUREE", "ARCHIVEE")
 
 
 def _pdf_response(pdf_bytes: bytes, filename: str, ref: str) -> Response:
@@ -36,6 +39,35 @@ def _pdf_response(pdf_bytes: bytes, filename: str, ref: str) -> Response:
     )
 
 
+def _enforce_club_scope(user: CurrentUser, club_id: int | None) -> None:
+    """Aligne le contrôle d'accès PDF sur celui de l'API source (PRESIDENT & BUREAU)."""
+    if user.role_code not in ("PRESIDENT", "BUREAU"):
+        return
+    if club_id is None or club_id not in user.club_ids:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Accès refusé : vous ne pouvez accéder qu'aux documents de votre propre club.",
+        )
+
+
+def _enforce_non_student_admin_doc(user: CurrentUser, label: str) -> None:
+    if user.role_code in ("ETUDIANT", "PARRAIN"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Accès refusé : votre rôle ne permet pas de générer {label}.",
+        )
+
+
+def _enforce_student_certificate_access(user: CurrentUser, student_id: int) -> None:
+    if user.role_code != "ETUDIANT":
+        return
+    if user.id_etudiant is None or user.id_etudiant != student_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Un étudiant ne peut télécharger que sa propre attestation.",
+        )
+
+
 def _fetch_activity_info(conn: Connection, activity_id: int) -> dict[str, Any]:
     row = conn.execute(
         "SELECT * FROM fn_donnees_affiche(%s)",
@@ -46,8 +78,49 @@ def _fetch_activity_info(conn: Connection, activity_id: int) -> dict[str, Any]:
     return row
 
 
+def _fetch_top_clubs(conn: Connection, annee: str | None) -> list[dict[str, Any]]:
+    if annee:
+        return conn.execute(
+            """
+            SELECT id_club, club_nom, club_sigle, nb_activites, participants_reels_total
+            FROM mv_stats_club_annee
+            WHERE annee_univ = %s
+            ORDER BY nb_activites DESC, participants_reels_total DESC, club_nom ASC
+            LIMIT 5
+            """,
+            (annee,),
+        ).fetchall()
+    return conn.execute(
+        """
+        SELECT
+            id_club,
+            club_nom,
+            club_sigle,
+            SUM(nb_activites)::INT AS nb_activites,
+            SUM(participants_reels_total)::INT AS participants_reels_total
+        FROM mv_stats_club_annee
+        GROUP BY id_club, club_nom, club_sigle
+        ORDER BY nb_activites DESC, participants_reels_total DESC, club_nom ASC
+        LIMIT 5
+        """
+    ).fetchall()
+
+
+def _fetch_available_years(conn: Connection) -> list[str]:
+    rows = conn.execute(
+        "SELECT DISTINCT annee_univ FROM v_kpi_global ORDER BY annee_univ DESC"
+    ).fetchall()
+    return [r["annee_univ"] for r in rows]
+
+
+def _compute_realisation_pct(realised: int, eligible: int) -> float | None:
+    if eligible <= 0:
+        return None
+    return round((realised / eligible) * 100, 2)
+
+
 # ---------------------------------------------------------------------------
-# Module M8 — Génération et suivi des documents PDF
+# Module M8 — Génération, téléchargement et suivi des documents PDF
 # ---------------------------------------------------------------------------
 
 @documents_router.get("")
@@ -56,20 +129,40 @@ def list_generated_documents(
     id_activite: int | None = Query(None, gt=0),
     id_club: int | None = Query(None, gt=0),
     limit: int = Query(50, ge=1, le=200),
-    _user: CurrentUser = Depends(require_permission("DOCUMENT_GENERER")),
+    user: CurrentUser = Depends(require_permission("DOCUMENT_GENERER")),
     conn: Connection = Depends(get_db),
 ) -> list[dict[str, Any]]:
     conditions: list[str] = []
     params: list[Any] = []
+
+    if user.role_code in ("PRESIDENT", "BUREAU"):
+        if not user.club_ids:
+            return []
+        if id_club is not None and id_club not in user.club_ids:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Accès refusé : vous ne pouvez consulter que les documents de votre propre club.",
+            )
+        if id_club is not None:
+            conditions.append("d.id_club = %s")
+            params.append(id_club)
+        else:
+            conditions.append("d.id_club = ANY(%s)")
+            params.append(user.club_ids)
+    elif user.role_code in ("ETUDIANT", "PARRAIN"):
+        conditions.append("d.genere_par = %s")
+        params.append(user.id_utilisateur)
+    elif id_club is not None:
+        conditions.append("d.id_club = %s")
+        params.append(id_club)
+
     if type:
         conditions.append("d.type = %s")
         params.append(type.strip().upper())
     if id_activite is not None:
         conditions.append("d.id_activite = %s")
         params.append(id_activite)
-    if id_club is not None:
-        conditions.append("d.id_club = %s")
-        params.append(id_club)
+
     where_sql = ("WHERE " + " AND ".join(conditions)) if conditions else ""
     params.append(limit)
     return conn.execute(
@@ -87,14 +180,47 @@ def list_generated_documents(
     ).fetchall()
 
 
+@documents_router.get("/{document_id}/download")
+def download_generated_document(
+    document_id: int,
+    user: CurrentUser = Depends(require_permission("DOCUMENT_GENERER")),
+    conn: Connection = Depends(get_db),
+) -> Response:
+    doc = conn.execute(
+        "SELECT * FROM document_genere WHERE id_document = %s",
+        (document_id,),
+    ).fetchone()
+    if not doc:
+        raise HTTPException(status_code=404, detail=f"Document introuvable : {document_id}")
+
+    if user.role_code in ("PRESIDENT", "BUREAU"):
+        _enforce_club_scope(user, doc["id_club"])
+    elif user.role_code in ("ETUDIANT", "PARRAIN") and doc["genere_par"] != user.id_utilisateur:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Accès refusé à ce document.",
+        )
+
+    file_path = resolve_stored_document_path(doc["chemin"])
+    if file_path is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Fichier PDF introuvable sur le serveur.",
+        )
+
+    ref = doc["numero_reference"]
+    return _pdf_response(file_path.read_bytes(), f"{ref}.pdf", ref)
+
+
 @documents_router.get("/trombinoscope/club/{club_id}")
 def generate_club_trombinoscope(
     club_id: int,
     user: CurrentUser = Depends(require_permission("DOCUMENT_GENERER")),
     conn: Connection = Depends(get_db),
 ) -> Response:
+    _enforce_club_scope(user, club_id)
     club = conn.execute(
-        "SELECT id_club, nom, sigle FROM club WHERE id_club = %s",
+        "SELECT id_club, nom, sigle, logo_path FROM club WHERE id_club = %s",
         (club_id,),
     ).fetchone()
     if not club:
@@ -104,13 +230,19 @@ def generate_club_trombinoscope(
         "SELECT * FROM fn_donnees_trombinoscope(%s)",
         (club_id,),
     ).fetchall()
-    pdf_bytes = build_trombinoscope_pdf(
-        title=f"Trombinoscope — {club['nom']}",
-        subtitle=f"Sigle : {club.get('sigle') or '-'} | Effectif actif : {len(members)} membre(s)",
-        members=members,
-    )
-    _, ref = persist_and_register_document(
-        conn, "TROMBINOSCOPE", pdf_bytes, user.id_utilisateur, id_club=club_id
+
+    _, ref, pdf_bytes = generate_and_register_document(
+        conn,
+        doc_type="TROMBINOSCOPE",
+        user_id=user.id_utilisateur,
+        id_club=club_id,
+        render_fn=lambda doc_ref: build_trombinoscope_pdf(
+            title=f"Trombinoscope — {club['nom']}",
+            subtitle=f"Sigle : {club.get('sigle') or '-'} | Effectif actif : {len(members)} membre(s)",
+            members=members,
+            logo_path=club.get("logo_path"),
+            reference=doc_ref,
+        ),
     )
     return _pdf_response(pdf_bytes, f"trombinoscope_club_{club_id}.pdf", ref)
 
@@ -139,13 +271,17 @@ def generate_ade_trombinoscope(
         """,
         (ade["id_ade"],),
     ).fetchall()
-    pdf_bytes = build_trombinoscope_pdf(
-        title=f"Trombinoscope — {ade['nom']}",
-        subtitle=f"Année universitaire : {ade['annee_univ']} | Membres : {len(members)}",
-        members=members,
-    )
-    _, ref = persist_and_register_document(
-        conn, "TROMBINOSCOPE", pdf_bytes, user.id_utilisateur
+
+    _, ref, pdf_bytes = generate_and_register_document(
+        conn,
+        doc_type="TROMBINOSCOPE",
+        user_id=user.id_utilisateur,
+        render_fn=lambda doc_ref: build_trombinoscope_pdf(
+            title=f"Trombinoscope — {ade['nom']}",
+            subtitle=f"Année universitaire : {ade['annee_univ']} | Membres : {len(members)}",
+            members=members,
+            reference=doc_ref,
+        ),
     )
     return _pdf_response(pdf_bytes, f"trombinoscope_ade_{ade['id_ade']}.pdf", ref)
 
@@ -157,14 +293,15 @@ def generate_activity_poster(
     conn: Connection = Depends(get_db),
 ) -> Response:
     data = _fetch_activity_info(conn, activity_id)
-    pdf_bytes = build_poster_pdf(data)
-    _, ref = persist_and_register_document(
+    _enforce_club_scope(user, data["id_club"])
+
+    _, ref, pdf_bytes = generate_and_register_document(
         conn,
-        "AFFICHE",
-        pdf_bytes,
-        user.id_utilisateur,
+        doc_type="AFFICHE",
+        user_id=user.id_utilisateur,
         id_activite=activity_id,
         id_club=data["id_club"],
+        render_fn=lambda doc_ref: build_poster_pdf(data, reference=doc_ref),
     )
     return _pdf_response(pdf_bytes, f"affiche_activite_{activity_id}.pdf", ref)
 
@@ -175,8 +312,10 @@ def generate_activity_authorization(
     user: CurrentUser = Depends(require_permission("DOCUMENT_GENERER")),
     conn: Connection = Depends(get_db),
 ) -> Response:
+    _enforce_non_student_admin_doc(user, "une autorisation officielle")
     data = _fetch_activity_info(conn, activity_id)
-    if data["etat"] not in ("VALIDEE", "REALISEE", "CLOTUREE", "ARCHIVEE"):
+    _enforce_club_scope(user, data["id_club"])
+    if data["etat"] not in ELIGIBLE_DOC_STATES:
         raise HTTPException(
             status_code=422,
             detail=f"Autorisation impossible : l'activité est à l'état {data['etat']} (doit être VALIDEE).",
@@ -192,14 +331,14 @@ def generate_activity_authorization(
         """,
         (activity_id,),
     ).fetchone()
-    pdf_bytes = build_authorization_pdf(data, validation_row)
-    _, ref = persist_and_register_document(
+
+    _, ref, pdf_bytes = generate_and_register_document(
         conn,
-        "AUTORISATION",
-        pdf_bytes,
-        user.id_utilisateur,
+        doc_type="AUTORISATION",
+        user_id=user.id_utilisateur,
         id_activite=activity_id,
         id_club=data["id_club"],
+        render_fn=lambda doc_ref: build_authorization_pdf(data, validation_row, reference=doc_ref),
     )
     return _pdf_response(pdf_bytes, f"autorisation_activite_{activity_id}.pdf", ref)
 
@@ -210,7 +349,10 @@ def generate_attendance_sheet(
     user: CurrentUser = Depends(require_permission("DOCUMENT_GENERER")),
     conn: Connection = Depends(get_db),
 ) -> Response:
+    _enforce_non_student_admin_doc(user, "une feuille de présence")
     data = _fetch_activity_info(conn, activity_id)
+    _enforce_club_scope(user, data["id_club"])
+
     rows = conn.execute(
         """
         SELECT e.cne_massar, e.nom, e.prenom, e.filiere, p.present
@@ -232,14 +374,13 @@ def generate_attendance_sheet(
             (data["id_club"],),
         ).fetchall()
 
-    pdf_bytes = build_attendance_pdf(data, rows)
-    _, ref = persist_and_register_document(
+    _, ref, pdf_bytes = generate_and_register_document(
         conn,
-        "FICHE_ACTIVITE",
-        pdf_bytes,
-        user.id_utilisateur,
+        doc_type="FICHE_ACTIVITE",
+        user_id=user.id_utilisateur,
         id_activite=activity_id,
         id_club=data["id_club"],
+        render_fn=lambda doc_ref: build_attendance_pdf(data, rows, reference=doc_ref),
     )
     return _pdf_response(pdf_bytes, f"presence_activite_{activity_id}.pdf", ref)
 
@@ -251,14 +392,11 @@ def generate_certificate(
     user: CurrentUser = Depends(require_permission("DOCUMENT_GENERER")),
     conn: Connection = Depends(get_db),
 ) -> Response:
-    if user.role_code == "ETUDIANT" and user.id_etudiant is not None and user.id_etudiant != student_id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Un étudiant ne peut télécharger que sa propre attestation.",
-        )
+    _enforce_student_certificate_access(user, student_id)
 
     data = _fetch_activity_info(conn, activity_id)
-    if data["etat"] not in ("VALIDEE", "REALISEE", "CLOTUREE", "ARCHIVEE"):
+    _enforce_club_scope(user, data["id_club"])
+    if data["etat"] not in ELIGIBLE_DOC_STATES:
         raise HTTPException(
             status_code=422,
             detail="Attestation disponible uniquement pour une activité validée ou réalisée.",
@@ -280,14 +418,13 @@ def generate_certificate(
             detail="L'étudiant est marqué absent pour cette activité.",
         )
 
-    pdf_bytes = build_certificate_pdf(data, student)
-    _, ref = persist_and_register_document(
+    _, ref, pdf_bytes = generate_and_register_document(
         conn,
-        "ATTESTATION",
-        pdf_bytes,
-        user.id_utilisateur,
+        doc_type="ATTESTATION",
+        user_id=user.id_utilisateur,
         id_activite=activity_id,
         id_club=data["id_club"],
+        render_fn=lambda doc_ref: build_certificate_pdf(data, student, reference=doc_ref),
     )
     return _pdf_response(pdf_bytes, f"attestation_{activity_id}_{student_id}.pdf", ref)
 
@@ -302,13 +439,20 @@ def get_dashboard_kpi(
     _user: CurrentUser = Depends(require_permission("DASHBOARD_LIRE")),
     conn: Connection = Depends(get_db),
 ) -> dict[str, Any]:
+    available_years = _fetch_available_years(conn)
+    top5 = _fetch_top_clubs(conn, annee)
+
     if annee:
         row = conn.execute(
             "SELECT * FROM v_kpi_global WHERE annee_univ = %s",
             (annee,),
         ).fetchone()
         if row:
-            return row
+            return {
+                **row,
+                "top_5_clubs": top5,
+                "annees_disponibles": available_years,
+            }
         return {
             "annee_univ": annee,
             "nb_clubs_actifs": conn.execute("SELECT COUNT(*)::INT AS n FROM club WHERE etat = 'ACTIF'").fetchone()["n"],
@@ -326,10 +470,14 @@ def get_dashboard_kpi(
             "participants_reels_total": 0,
             "participants_moyen": 0,
             "budget_prevu_total": 0,
+            "budget_prevu_bilan_total": 0,
             "budget_reel_total": 0,
             "ecart_budget_total": 0,
             "nb_prix_obtenus": 0,
+            "nb_bilans": 0,
             "taux_realisation_pct": None,
+            "top_5_clubs": top5,
+            "annees_disponibles": available_years,
         }
 
     agg = conn.execute(
@@ -349,24 +497,35 @@ def get_dashboard_kpi(
             COALESCE(SUM(nb_annulees), 0)::INT AS nb_annulees,
             COALESCE(SUM(nb_archivees), 0)::INT AS nb_archivees,
             COALESCE(SUM(participants_reels_total), 0)::INT AS participants_reels_total,
-            ROUND(COALESCE(AVG(participants_moyen), 0)::NUMERIC, 2) AS participants_moyen,
+            COALESCE(SUM(nb_bilans), 0)::INT AS nb_bilans,
+            ROUND(
+                COALESCE(
+                    SUM(participants_reels_total)::NUMERIC / NULLIF(SUM(nb_bilans), 0)::NUMERIC,
+                    0
+                ),
+                2
+            ) AS participants_moyen,
             COALESCE(SUM(budget_prevu_total), 0.00)::NUMERIC(12, 2) AS budget_prevu_total,
+            COALESCE(SUM(budget_prevu_bilan_total), 0.00)::NUMERIC(12, 2) AS budget_prevu_bilan_total,
             COALESCE(SUM(budget_reel_total), 0.00)::NUMERIC(12, 2) AS budget_reel_total,
             COALESCE(SUM(ecart_budget_total), 0.00)::NUMERIC(12, 2) AS ecart_budget_total,
             COALESCE(SUM(nb_prix_obtenus), 0)::INT AS nb_prix_obtenus
         FROM v_kpi_global
         """
-    ).fetchone()
-    top5 = conn.execute(
-        """
-        SELECT id_club, club_nom, club_sigle, SUM(nb_activites)::INT AS nb_activites
-        FROM mv_stats_club_annee
-        GROUP BY id_club, club_nom, club_sigle
-        ORDER BY nb_activites DESC, club_nom ASC
-        LIMIT 5
-        """
-    ).fetchall()
-    return {**(agg or {}), "top_5_clubs": top5}
+    ).fetchone() or {}
+
+    realised = (
+        (agg.get("nb_realisees") or 0)
+        + (agg.get("nb_cloturees") or 0)
+        + (agg.get("nb_archivees") or 0)
+    )
+    eligible = realised + (agg.get("nb_validees") or 0)
+    return {
+        **agg,
+        "taux_realisation_pct": _compute_realisation_pct(realised, eligible),
+        "top_5_clubs": top5,
+        "annees_disponibles": available_years,
+    }
 
 
 @dashboard_router.get("/by-club")
@@ -448,8 +607,10 @@ def export_dashboard_csv(
         "nb_activites",
         "nb_realisees",
         "nb_cloturees",
+        "nb_bilans",
         "participants_reels_total",
         "budget_prevu_total",
+        "budget_prevu_bilan_total",
         "budget_reel_total",
         "ecart_budget",
         "nb_prix_obtenus",

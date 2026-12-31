@@ -1,0 +1,5 @@
+node_modules
+dist
+modules
+*.tsbuildinfo
+.git

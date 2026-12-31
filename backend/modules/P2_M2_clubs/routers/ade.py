@@ -39,6 +39,14 @@ LEFT JOIN (
 """
 
 
+def _ensure_ade_manager(user: CurrentUser) -> None:
+    if user.role_code in ("PRESIDENT", "BUREAU"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="La gestion du bureau ADE est réservée à l'administration.",
+        )
+
+
 def _get_ade_or_404(db: Connection, ade_id: int) -> dict[str, Any]:
     row = db.execute(ADE_SELECT + " WHERE a.id_ade = %s", (ade_id,)).fetchone()
     if row is None:
@@ -86,9 +94,10 @@ def list_ade(
 @router.post("", response_model=AdeOut, status_code=status.HTTP_201_CREATED)
 def create_ade(
     payload: AdeCreate,
-    _user: CurrentUser = Depends(require_permission("CLUB_GERER")),
+    user: CurrentUser = Depends(require_permission("CLUB_GERER")),
     db: Connection = Depends(get_db),
 ) -> dict[str, Any]:
+    _ensure_ade_manager(user)
     row = db.execute(
         """
         INSERT INTO ade (nom, annee_univ, date_debut, date_fin)
@@ -114,9 +123,10 @@ def get_ade(
 def update_ade(
     ade_id: int,
     payload: AdeUpdate,
-    _user: CurrentUser = Depends(require_permission("CLUB_GERER")),
+    user: CurrentUser = Depends(require_permission("CLUB_GERER")),
     db: Connection = Depends(get_db),
 ) -> dict[str, Any]:
+    _ensure_ade_manager(user)
     _get_ade_or_404(db, ade_id)
     data = payload.model_dump(exclude_unset=True)
     if data:
@@ -132,9 +142,10 @@ def update_ade(
 @router.delete("/{ade_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_ade(
     ade_id: int,
-    _user: CurrentUser = Depends(require_permission("CLUB_GERER")),
+    user: CurrentUser = Depends(require_permission("CLUB_GERER")),
     db: Connection = Depends(get_db),
 ) -> Response:
+    _ensure_ade_manager(user)
     deleted = db.execute(
         "DELETE FROM ade WHERE id_ade = %s RETURNING id_ade", (ade_id,)
     ).fetchone()
@@ -172,9 +183,10 @@ def list_ade_members(
 def add_ade_member(
     ade_id: int,
     payload: AdeMemberCreate,
-    _user: CurrentUser = Depends(require_permission("CLUB_GERER")),
+    user: CurrentUser = Depends(require_permission("CLUB_GERER")),
     db: Connection = Depends(get_db),
 ) -> dict[str, Any]:
+    _ensure_ade_manager(user)
     _get_ade_or_404(db, ade_id)
     db.execute(
         """
@@ -202,9 +214,10 @@ def update_ade_member(
     student_id: int,
     payload: AdeMemberUpdate,
     date_debut: date | None = Query(None),
-    _user: CurrentUser = Depends(require_permission("CLUB_GERER")),
+    user: CurrentUser = Depends(require_permission("CLUB_GERER")),
     db: Connection = Depends(get_db),
 ) -> dict[str, Any]:
+    _ensure_ade_manager(user)
     _get_ade_or_404(db, ade_id)
     data = payload.model_dump(exclude_unset=True)
     if data:
@@ -244,9 +257,10 @@ def remove_ade_member(
     ade_id: int,
     student_id: int,
     date_debut: date | None = Query(None),
-    _user: CurrentUser = Depends(require_permission("CLUB_GERER")),
+    user: CurrentUser = Depends(require_permission("CLUB_GERER")),
     db: Connection = Depends(get_db),
 ) -> Response:
+    _ensure_ade_manager(user)
     _get_ade_or_404(db, ade_id)
     if date_debut is not None:
         cur = db.execute(

@@ -269,6 +269,18 @@ def cancel_reservation(
     if not ok_row or not ok_row["autorise"]:
         assert_permission(conn, acteur, "RESERVATION_TRAITER")
     set_audit_user(conn, acteur)
+    # Vérifier que la réservation (et son activité sous RLS) est visible par cet acteur
+    visible = conn.execute(
+        """
+        SELECT r.id_reservation
+        FROM reservation r
+        JOIN activite a ON a.id_activite = r.id_activite
+        WHERE r.id_reservation = %s
+        """,
+        (reservation_id,),
+    ).fetchone()
+    if visible is None:
+        raise HTTPException(status_code=404, detail="Réservation introuvable.")
     motif = payload.motif if payload else None
     conn.execute(
         "CALL sp_annuler_reservation(%s, %s, %s)",

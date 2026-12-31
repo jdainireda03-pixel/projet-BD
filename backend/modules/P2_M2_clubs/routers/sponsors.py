@@ -29,6 +29,14 @@ SORTABLE = {
 }
 
 
+def _ensure_sponsor_manager(user: CurrentUser) -> None:
+    if user.role_code in ("PRESIDENT", "BUREAU"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="La gestion des parrains et parrainages est réservée à l'administration.",
+        )
+
+
 def _get_sponsor_or_404(db: Connection, sponsor_id: int) -> dict[str, Any]:
     row = db.execute(
         "SELECT * FROM parrain WHERE id_parrain = %s", (sponsor_id,)
@@ -90,9 +98,10 @@ def list_sponsorships(
 @router.post("/sponsorships", response_model=SponsorshipOut, status_code=status.HTTP_201_CREATED)
 def create_sponsorship(
     payload: SponsorshipCreate,
-    _user: CurrentUser = Depends(require_permission("CLUB_GERER")),
+    user: CurrentUser = Depends(require_permission("CLUB_GERER")),
     db: Connection = Depends(get_db),
 ) -> dict[str, Any]:
+    _ensure_sponsor_manager(user)
     row = db.execute(
         """
         INSERT INTO parrainage (id_parrain, id_club, id_ade, date_debut, date_fin)
@@ -114,9 +123,10 @@ def create_sponsorship(
 def update_sponsorship(
     parrainage_id: int,
     payload: SponsorshipUpdate,
-    _user: CurrentUser = Depends(require_permission("CLUB_GERER")),
+    user: CurrentUser = Depends(require_permission("CLUB_GERER")),
     db: Connection = Depends(get_db),
 ) -> dict[str, Any]:
+    _ensure_sponsor_manager(user)
     _get_sponsorship_or_404(db, parrainage_id)
     db.execute(
         "UPDATE parrainage SET date_fin = %s WHERE id_parrainage = %s",
@@ -128,9 +138,10 @@ def update_sponsorship(
 @router.delete("/sponsorships/{parrainage_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_sponsorship(
     parrainage_id: int,
-    _user: CurrentUser = Depends(require_permission("CLUB_GERER")),
+    user: CurrentUser = Depends(require_permission("CLUB_GERER")),
     db: Connection = Depends(get_db),
 ) -> Response:
+    _ensure_sponsor_manager(user)
     deleted = db.execute(
         "DELETE FROM parrainage WHERE id_parrainage = %s RETURNING id_parrainage",
         (parrainage_id,),
@@ -182,9 +193,10 @@ def list_sponsors(
 @router.post("", response_model=SponsorOut, status_code=status.HTTP_201_CREATED)
 def create_sponsor(
     payload: SponsorCreate,
-    _user: CurrentUser = Depends(require_permission("CLUB_GERER")),
+    user: CurrentUser = Depends(require_permission("CLUB_GERER")),
     db: Connection = Depends(get_db),
 ) -> dict[str, Any]:
+    _ensure_sponsor_manager(user)
     return db.execute(
         """
         INSERT INTO parrain (nom, prenom, civilite, fonction, departement,
@@ -239,9 +251,10 @@ def get_sponsor(
 def update_sponsor(
     sponsor_id: int,
     payload: SponsorUpdate,
-    _user: CurrentUser = Depends(require_permission("CLUB_GERER")),
+    user: CurrentUser = Depends(require_permission("CLUB_GERER")),
     db: Connection = Depends(get_db),
 ) -> dict[str, Any]:
+    _ensure_sponsor_manager(user)
     _get_sponsor_or_404(db, sponsor_id)
     data = payload.model_dump(exclude_unset=True)
     if data:
@@ -257,9 +270,10 @@ def update_sponsor(
 @router.delete("/{sponsor_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_sponsor(
     sponsor_id: int,
-    _user: CurrentUser = Depends(require_permission("CLUB_GERER")),
+    user: CurrentUser = Depends(require_permission("CLUB_GERER")),
     db: Connection = Depends(get_db),
 ) -> Response:
+    _ensure_sponsor_manager(user)
     deleted = db.execute(
         "DELETE FROM parrain WHERE id_parrain = %s RETURNING id_parrain",
         (sponsor_id,),

@@ -2,6 +2,8 @@
 -- P6 | Benchmark de volumétrie : 10 000 activités simulées (< 1 seconde attendu)
 -- Fichier : tests/P6_M8_M9_docs_dashboard/benchmark_10k_dashboard.sql
 -- Note : Exécuté dans BEGIN ... ROLLBACK sans polluer la base.
+--        Inclut REFRESH MATERIALIZED VIEW avant les EXPLAIN ANALYZE afin que
+--        v_stats_club et v_evolution_mensuelle scannent bien les 10 000 activités.
 -- =============================================================================
 
 BEGIN;
@@ -37,6 +39,11 @@ $$;
 ANALYZE activite;
 
 \timing on
+REFRESH MATERIALIZED VIEW mv_stats_club_annee;
+REFRESH MATERIALIZED VIEW mv_stats_mensuelles;
+ANALYZE mv_stats_club_annee;
+ANALYZE mv_stats_mensuelles;
+
 EXPLAIN ANALYZE SELECT * FROM v_kpi_global;
 EXPLAIN ANALYZE SELECT * FROM v_budget_comparatif;
 EXPLAIN ANALYZE SELECT * FROM v_stats_club;

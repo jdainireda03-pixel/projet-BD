@@ -17,6 +17,9 @@ from .db import get_db
 
 ALLOW_LEGACY_X_USER_ID: bool = os.getenv("P5_ALLOW_X_USER_ID", "1") == "1"
 _jwt_user_id: ContextVar[int | None] = ContextVar("p5_jwt_user_id", default=None)
+_jwt_session_context: ContextVar[tuple[int, str, str, str | None] | None] = ContextVar(
+    "p5_jwt_session_context", default=None
+)
 
 
 def set_jwt_user_context(user_id: int | None):
@@ -26,6 +29,24 @@ def set_jwt_user_context(user_id: int | None):
 
 def reset_jwt_user_context(token) -> None:
     _jwt_user_id.reset(token)
+
+
+def set_jwt_session_context(
+    user_id: int,
+    role_code: str,
+    club_id_setting: str,
+    client_ip: str | None = None,
+):
+    """Propagate full P1 PostgreSQL RLS/audit session context into P5's DB connections."""
+    return _jwt_session_context.set((user_id, role_code, club_id_setting, client_ip))
+
+
+def reset_jwt_session_context(token) -> None:
+    _jwt_session_context.reset(token)
+
+
+def get_jwt_session_context() -> tuple[int, str, str, str | None] | None:
+    return _jwt_session_context.get()
 
 
 def get_jwt_user_id() -> int | None:

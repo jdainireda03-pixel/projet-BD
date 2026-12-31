@@ -140,11 +140,20 @@ def get_club(
 def update_club(
     club_id: int,
     payload: ClubUpdate,
-    _user: CurrentUser = Depends(require_permission("CLUB_GERER")),
+    user: CurrentUser = Depends(require_permission("CLUB_GERER")),
     db: Connection = Depends(get_db),
 ) -> dict[str, Any]:
-    _get_club_or_404(db, club_id)
+    current = _get_club_or_404(db, club_id)
     data = payload.model_dump(exclude_unset=True)
+    if (
+        user.role_code in ("PRESIDENT", "BUREAU")
+        and "etat" in data
+        and data["etat"] != current["etat"]
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Seule l'administration peut modifier le statut d'un club.",
+        )
     if data:
         query = sql.SQL("UPDATE club SET {} WHERE id_club = %s").format(
             sql.SQL(", ").join(
@@ -158,9 +167,14 @@ def update_club(
 @router.delete("/{club_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_club(
     club_id: int,
-    _user: CurrentUser = Depends(require_permission("CLUB_GERER")),
+    user: CurrentUser = Depends(require_permission("CLUB_GERER")),
     db: Connection = Depends(get_db),
 ) -> Response:
+    if user.role_code in ("PRESIDENT", "BUREAU"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Un président ou membre de bureau ne peut pas supprimer un club.",
+        )
     deleted = db.execute(
         "DELETE FROM club WHERE id_club = %s RETURNING id_club", (club_id,)
     ).fetchone()
@@ -176,12 +190,12 @@ def delete_club(
 def list_members(
     club_id: int,
     actifs: bool = True,
-    _user: CurrentUser = Depends(require_permission("CLUB_LIRE")),
+    user: CurrentUser = Depends(require_permission("CLUB_LIRE")),
     db: Connection = Depends(get_db),
 ) -> list[dict[str, Any]]:
     _get_club_or_404(db, club_id)
     if actifs:
-        return db.execute(
+        rows = db.execute(
             """
             SELECT id_adhesion, id_etudiant, cne_massar, nom, prenom, filiere,
                    annee_etude, email, photo_path, fonction, date_debut
@@ -191,18 +205,25 @@ def list_members(
             """,
             (club_id,),
         ).fetchall()
-    return db.execute(
-        """
-        SELECT a.id_adhesion, a.id_etudiant, e.cne_massar, e.nom, e.prenom,
-               e.filiere, e.annee_etude, e.email, e.photo_path, a.fonction,
-               a.date_debut, a.date_fin, e.actif
-        FROM adhesion a
-        JOIN etudiant e ON e.id_etudiant = a.id_etudiant
-        WHERE a.id_club = %s
-        ORDER BY (a.date_fin IS NULL) DESC, a.date_debut DESC, e.nom, e.prenom
-        """,
-        (club_id,),
-    ).fetchall()
+    else:
+        rows = db.execute(
+            """
+            SELECT a.id_adhesion, a.id_etudiant, e.cne_massar, e.nom, e.prenom,
+                   e.filiere, e.annee_etude, e.email, e.photo_path, a.fonction,
+                   a.date_debut, a.date_fin, e.actif
+            FROM adhesion a
+            JOIN etudiant e ON e.id_etudiant = a.id_etudiant
+            WHERE a.id_club = %s
+            ORDER BY (a.date_fin IS NULL) DESC, a.date_debut DESC, e.nom, e.prenom
+            """,
+            (club_id,),
+        ).fetchall()
+
+    if user.role_code == "ETUDIANT":
+        for row in rows:
+            if row["id_etudiant"] != user.id_etudiant:
+                row["cne_massar"] = "—"
+    return rows
 
 
 @router.post(
