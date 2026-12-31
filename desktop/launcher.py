@@ -261,17 +261,43 @@ class PortablePostgres:
         env["LANG"] = "C"
         return env
 
-    def _run(self, cmd: list[str], *, check: bool = True) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(
-            cmd,
-            env=self._pg_env(),
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            check=check,
+    def _tail_log(self, max_lines: int = 40) -> str:
+        try:
+            lines = self.log_file.read_text(encoding="utf-8", errors="replace").splitlines()
+            return "\n".join(lines[-max_lines:])
+        except OSError:
+            return ""
+
+    def _run(
+        self,
+        cmd: list[str],
+        *,
+        check: bool = True,
+        capture: bool = True,
+        timeout: float = 120.0,
+    ) -> subprocess.CompletedProcess[str]:
+        kwargs: dict = {
+            "env": self._pg_env(),
+            "stdin": subprocess.DEVNULL,
+            "check": check,
+            "timeout": timeout,
             **subprocess_kwargs(),
-        )
+        }
+        if capture:
+            kwargs.update(
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+        else:
+            # Avoid Windows pipe-inheritance deadlocks when pg_ctl spawns postgres.exe.
+            kwargs.update(
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                close_fds=True,
+            )
+        return subprocess.run(cmd, **kwargs)
 
     def init_cluster_if_needed(self) -> None:
         if (self.pgdata_dir / "PG_VERSION").exists():
@@ -343,12 +369,17 @@ class PortablePostgres:
                 "-o",
                 pg_opts,
                 "-w",
+                "-t",
+                "60",
                 "start",
             ],
             check=False,
+            capture=False,
+            timeout=90.0,
         )
         if res.returncode != 0:
-            raise RuntimeError(f"Échec démarrage PostgreSQL : {res.stderr or res.stdout}")
+            detail = self._tail_log()
+            raise RuntimeError(f"Échec démarrage PostgreSQL (code {res.returncode}).\n{detail}")
         self.started = True
         return self.port
 
@@ -356,6 +387,7 @@ class PortablePostgres:
         exists_res = self._run(
             [
                 self._exe("psql"),
+                "-w",
                 "-h",
                 "127.0.0.1",
                 "-p",
@@ -368,6 +400,7 @@ class PortablePostgres:
                 f"SELECT 1 FROM pg_database WHERE datname = '{DEFAULT_DB_NAME}'",
             ],
             check=False,
+            timeout=30.0,
         )
         if exists_res.returncode != 0:
             raise RuntimeError(f"Impossible d'interroger PostgreSQL : {exists_res.stderr}")
@@ -376,6 +409,7 @@ class PortablePostgres:
             res = self._run(
                 [
                     self._exe("psql"),
+                    "-w",
                     "-v",
                     "ON_ERROR_STOP=1",
                     "-h",
@@ -390,6 +424,7 @@ class PortablePostgres:
                     f'CREATE DATABASE "{DEFAULT_DB_NAME}" ENCODING \'UTF8\' TEMPLATE template0;',
                 ],
                 check=False,
+                timeout=30.0,
             )
             if res.returncode != 0:
                 raise RuntimeError(f"Échec CREATE DATABASE : {res.stderr or res.stdout}")
@@ -398,6 +433,7 @@ class PortablePostgres:
         res = self._run(
             [
                 self._exe("psql"),
+                "-w",
                 "-v",
                 "ON_ERROR_STOP=1",
                 "-h",
@@ -412,6 +448,7 @@ class PortablePostgres:
                 str(sql_file),
             ],
             check=False,
+            timeout=120.0,
         )
         if res.returncode != 0:
             raise RuntimeError(f"Échec script SQL {sql_file.name} : {res.stderr or res.stdout}")
@@ -422,6 +459,7 @@ class PortablePostgres:
             tbl = self._run(
                 [
                     self._exe("psql"),
+                    "-w",
                     "-h",
                     "127.0.0.1",
                     "-p",
@@ -434,6 +472,7 @@ class PortablePostgres:
                     "SELECT to_regclass('public.utilisateur')",
                 ],
                 check=False,
+                timeout=30.0,
             )
             if tbl.returncode == 0 and tbl.stdout.strip() == "utilisateur":
                 self.logger.info("Base déjà initialisée — démarrage rapide.")
@@ -456,10 +495,25 @@ class PortablePostgres:
         if not self.started:
             return
         self.logger.info("Arrêt propre de PostgreSQL...")
-        self._run(
-            [self._exe("pg_ctl"), "-D", str(self.pgdata_dir), "-m", "fast", "-w", "stop"],
-            check=False,
-        )
+        try:
+            self._run(
+                [
+                    self._exe("pg_ctl"),
+                    "-D",
+                    str(self.pgdata_dir),
+                    "-m",
+                    "fast",
+                    "-w",
+                    "-t",
+                    "30",
+                    "stop",
+                ],
+                check=False,
+                capture=False,
+                timeout=45.0,
+            )
+        except subprocess.TimeoutExpired:
+            self.logger.warning("Timeout lors de l'arrêt de PostgreSQL (pg_ctl stop).")
         self.started = False
 
 
@@ -768,6 +822,12 @@ def main() -> int:
     finally:
         if not args.serve_only:
             instance_file.unlink(missing_ok=True)
+        try:
+            from core.database import close_pool
+
+            close_pool()
+        except Exception:  # noqa: BLE001
+            pass
         if pg is not None:
             pg.stop()
 
