@@ -27,6 +27,8 @@ htmlcov/
 node_modules/
 dist/
 build/
+build_cache/
+desktop/app.ico
 .next/
 *.log
 npm-debug.log*

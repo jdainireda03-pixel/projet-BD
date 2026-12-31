@@ -1,0 +1,72 @@
+name: Build Windows Installer (.exe)
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: |
+            backend/requirements.txt
+            desktop/requirements-desktop.txt
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Ensure Inno Setup 6 is installed
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+          }
+
+      - name: Build Windows app & installer
+        shell: pwsh
+        run: ./desktop/build_windows.ps1
+
+      - name: Smoke test packaged executable
+        shell: pwsh
+        run: |
+          $exe = Resolve-Path "dist/ENSET-VieEtudiante/ENSET-VieEtudiante.exe"
+          $proc = Start-Process -FilePath $exe -ArgumentList "--smoke-test" -PassThru -Wait
+          if ($proc.ExitCode -ne 0) {
+            $log = "$env:LOCALAPPDATA\ENSET-VieEtudiante\logs\launcher.log"
+            if (Test-Path $log) { Get-Content $log -Tail 80 }
+            $pgLog = "$env:LOCALAPPDATA\ENSET-VieEtudiante\logs\postgres.log"
+            if (Test-Path $pgLog) { Get-Content $pgLog -Tail 80 }
+            throw "Smoke test failed with exit code $($proc.ExitCode)"
+          }
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ENSET-VieEtudiante-Setup-Windows-x64
+          path: dist/ENSET-VieEtudiante-Setup.exe
+          retention-days: 30
+
+      - name: Attach installer to GitHub Release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/ENSET-VieEtudiante-Setup.exe
