@@ -1,13 +1,24 @@
 """Routeur /ade : CRUD des bureaux ADE et lecture de leurs membres."""
 
+from datetime import date
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from psycopg import Connection
 from psycopg import sql
 
+from core.deps import CurrentUser, require_permission
+
 from ..db import get_db
-from ..schemas import AdeCreate, AdeMemberOut, AdeOut, AdeUpdate, Page
+from ..schemas import (
+    AdeCreate,
+    AdeMemberCreate,
+    AdeMemberOut,
+    AdeMemberUpdate,
+    AdeOut,
+    AdeUpdate,
+    Page,
+)
 
 router = APIRouter()
 
@@ -37,6 +48,7 @@ def _get_ade_or_404(db: Connection, ade_id: int) -> dict[str, Any]:
 
 @router.get("", response_model=Page[AdeOut])
 def list_ade(
+    _user: CurrentUser = Depends(require_permission("CLUB_LIRE")),
     db: Connection = Depends(get_db),
     annee_univ: str | None = None,
     page: int = Query(1, ge=1),
@@ -72,7 +84,11 @@ def list_ade(
 
 
 @router.post("", response_model=AdeOut, status_code=status.HTTP_201_CREATED)
-def create_ade(payload: AdeCreate, db: Connection = Depends(get_db)) -> dict[str, Any]:
+def create_ade(
+    payload: AdeCreate,
+    _user: CurrentUser = Depends(require_permission("CLUB_GERER")),
+    db: Connection = Depends(get_db),
+) -> dict[str, Any]:
     row = db.execute(
         """
         INSERT INTO ade (nom, annee_univ, date_debut, date_fin)
@@ -85,14 +101,21 @@ def create_ade(payload: AdeCreate, db: Connection = Depends(get_db)) -> dict[str
 
 
 @router.get("/{ade_id}", response_model=AdeOut)
-def get_ade(ade_id: int, db: Connection = Depends(get_db)) -> dict[str, Any]:
+def get_ade(
+    ade_id: int,
+    _user: CurrentUser = Depends(require_permission("CLUB_LIRE")),
+    db: Connection = Depends(get_db),
+) -> dict[str, Any]:
     return _get_ade_or_404(db, ade_id)
 
 
 @router.patch("/{ade_id}", response_model=AdeOut)
 @router.put("/{ade_id}", response_model=AdeOut, include_in_schema=False)
 def update_ade(
-    ade_id: int, payload: AdeUpdate, db: Connection = Depends(get_db)
+    ade_id: int,
+    payload: AdeUpdate,
+    _user: CurrentUser = Depends(require_permission("CLUB_GERER")),
+    db: Connection = Depends(get_db),
 ) -> dict[str, Any]:
     _get_ade_or_404(db, ade_id)
     data = payload.model_dump(exclude_unset=True)
@@ -107,7 +130,11 @@ def update_ade(
 
 
 @router.delete("/{ade_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_ade(ade_id: int, db: Connection = Depends(get_db)) -> Response:
+def delete_ade(
+    ade_id: int,
+    _user: CurrentUser = Depends(require_permission("CLUB_GERER")),
+    db: Connection = Depends(get_db),
+) -> Response:
     deleted = db.execute(
         "DELETE FROM ade WHERE id_ade = %s RETURNING id_ade", (ade_id,)
     ).fetchone()
@@ -118,7 +145,9 @@ def delete_ade(ade_id: int, db: Connection = Depends(get_db)) -> Response:
 
 @router.get("/{ade_id}/members", response_model=list[AdeMemberOut])
 def list_ade_members(
-    ade_id: int, db: Connection = Depends(get_db)
+    ade_id: int,
+    _user: CurrentUser = Depends(require_permission("CLUB_LIRE")),
+    db: Connection = Depends(get_db),
 ) -> list[dict[str, Any]]:
     _get_ade_or_404(db, ade_id)
     return db.execute(
@@ -133,3 +162,102 @@ def list_ade_members(
         """,
         (ade_id,),
     ).fetchall()
+
+
+@router.post(
+    "/{ade_id}/members",
+    response_model=AdeMemberOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def add_ade_member(
+    ade_id: int,
+    payload: AdeMemberCreate,
+    _user: CurrentUser = Depends(require_permission("CLUB_GERER")),
+    db: Connection = Depends(get_db),
+) -> dict[str, Any]:
+    _get_ade_or_404(db, ade_id)
+    db.execute(
+        """
+        INSERT INTO ade_membre (id_ade, id_etudiant, fonction, date_debut, date_fin)
+        VALUES (%s, %s, %s, %s, %s)
+        """,
+        (ade_id, payload.id_etudiant, payload.fonction, payload.date_debut, payload.date_fin),
+    )
+    return db.execute(
+        """
+        SELECT am.id_ade, am.id_etudiant, e.cne_massar, e.nom, e.prenom,
+               e.filiere, e.annee_etude, e.email, e.photo_path,
+               am.fonction, am.date_debut, am.date_fin
+        FROM ade_membre am
+        JOIN etudiant e ON e.id_etudiant = am.id_etudiant
+        WHERE am.id_ade = %s AND am.id_etudiant = %s AND am.date_debut = %s
+        """,
+        (ade_id, payload.id_etudiant, payload.date_debut),
+    ).fetchone()
+
+
+@router.patch("/{ade_id}/members/{student_id}", response_model=AdeMemberOut)
+def update_ade_member(
+    ade_id: int,
+    student_id: int,
+    payload: AdeMemberUpdate,
+    date_debut: date | None = Query(None),
+    _user: CurrentUser = Depends(require_permission("CLUB_GERER")),
+    db: Connection = Depends(get_db),
+) -> dict[str, Any]:
+    _get_ade_or_404(db, ade_id)
+    data = payload.model_dump(exclude_unset=True)
+    if data:
+        where_extra = " AND date_debut = %s" if date_debut is not None else ""
+        extra_params = [date_debut] if date_debut is not None else []
+        query = sql.SQL(
+            f"UPDATE ade_membre SET {{}} WHERE id_ade = %s AND id_etudiant = %s{where_extra}"
+        ).format(
+            sql.SQL(", ").join(
+                sql.SQL("{} = %s").format(sql.Identifier(col)) for col in data
+            )
+        )
+        cur = db.execute(query, [*data.values(), ade_id, student_id, *extra_params])
+        if cur.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Membre ADE introuvable")
+
+    row = db.execute(
+        """
+        SELECT am.id_ade, am.id_etudiant, e.cne_massar, e.nom, e.prenom,
+               e.filiere, e.annee_etude, e.email, e.photo_path,
+               am.fonction, am.date_debut, am.date_fin
+        FROM ade_membre am
+        JOIN etudiant e ON e.id_etudiant = am.id_etudiant
+        WHERE am.id_ade = %s AND am.id_etudiant = %s
+        ORDER BY am.date_debut DESC
+        LIMIT 1
+        """,
+        (ade_id, student_id),
+    ).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Membre ADE introuvable")
+    return row
+
+
+@router.delete("/{ade_id}/members/{student_id}", status_code=status.HTTP_204_NO_CONTENT)
+def remove_ade_member(
+    ade_id: int,
+    student_id: int,
+    date_debut: date | None = Query(None),
+    _user: CurrentUser = Depends(require_permission("CLUB_GERER")),
+    db: Connection = Depends(get_db),
+) -> Response:
+    _get_ade_or_404(db, ade_id)
+    if date_debut is not None:
+        cur = db.execute(
+            "DELETE FROM ade_membre WHERE id_ade = %s AND id_etudiant = %s AND date_debut = %s",
+            (ade_id, student_id, date_debut),
+        )
+    else:
+        cur = db.execute(
+            "DELETE FROM ade_membre WHERE id_ade = %s AND id_etudiant = %s",
+            (ade_id, student_id),
+        )
+    if cur.rowcount == 0:
+        raise HTTPException(status_code=404, detail="Membre ADE introuvable")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

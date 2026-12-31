@@ -8,6 +8,8 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, Up
 from psycopg import Connection
 from psycopg import sql
 
+from core.deps import CurrentUser, require_permission
+
 from ..config import settings
 from ..db import get_db
 from ..schemas import (
@@ -60,6 +62,7 @@ def _detect_image_ext(data: bytes) -> str | None:
 
 @router.get("", response_model=Page[StudentOut])
 def list_students(
+    _user: CurrentUser = Depends(require_permission("CLUB_LIRE")),
     db: Connection = Depends(get_db),
     q: str | None = None,
     actif: bool | None = None,
@@ -110,7 +113,9 @@ def list_students(
 
 @router.post("", response_model=StudentOut, status_code=status.HTTP_201_CREATED)
 def create_student(
-    payload: StudentCreate, db: Connection = Depends(get_db)
+    payload: StudentCreate,
+    _user: CurrentUser = Depends(require_permission("MEMBRE_GERER")),
+    db: Connection = Depends(get_db),
 ) -> dict[str, Any]:
     return db.execute(
         """
@@ -135,7 +140,9 @@ def create_student(
 
 @router.post("/import", response_model=ImportResult)
 async def import_students(
-    file: UploadFile = File(...), db: Connection = Depends(get_db)
+    file: UploadFile = File(...),
+    _user: CurrentUser = Depends(require_permission("MEMBRE_GERER")),
+    db: Connection = Depends(get_db),
 ) -> dict[str, Any]:
     raw = await file.read(MAX_CSV_BYTES + 1)
     if len(raw) > MAX_CSV_BYTES:
@@ -178,7 +185,11 @@ async def import_students(
 
 
 @router.get("/{student_id}", response_model=StudentOut)
-def get_student(student_id: int, db: Connection = Depends(get_db)) -> dict[str, Any]:
+def get_student(
+    student_id: int,
+    _user: CurrentUser = Depends(require_permission("CLUB_LIRE")),
+    db: Connection = Depends(get_db),
+) -> dict[str, Any]:
     return _get_student_or_404(db, student_id)
 
 
@@ -186,6 +197,7 @@ def get_student(student_id: int, db: Connection = Depends(get_db)) -> dict[str, 
 async def upload_student_photo(
     student_id: int,
     file: UploadFile = File(...),
+    _user: CurrentUser = Depends(require_permission("MEMBRE_GERER")),
     db: Connection = Depends(get_db),
 ) -> dict[str, Any]:
     data = await file.read(settings.max_photo_bytes + 1)
@@ -227,7 +239,10 @@ async def upload_student_photo(
 @router.patch("/{student_id}", response_model=StudentOut)
 @router.put("/{student_id}", response_model=StudentOut, include_in_schema=False)
 def update_student(
-    student_id: int, payload: StudentUpdate, db: Connection = Depends(get_db)
+    student_id: int,
+    payload: StudentUpdate,
+    _user: CurrentUser = Depends(require_permission("MEMBRE_GERER")),
+    db: Connection = Depends(get_db),
 ) -> dict[str, Any]:
     _get_student_or_404(db, student_id)
     data = payload.model_dump(exclude_unset=True)
@@ -242,7 +257,11 @@ def update_student(
 
 
 @router.delete("/{student_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_student(student_id: int, db: Connection = Depends(get_db)) -> Response:
+def delete_student(
+    student_id: int,
+    _user: CurrentUser = Depends(require_permission("MEMBRE_GERER")),
+    db: Connection = Depends(get_db),
+) -> Response:
     # Suppression logique (actif = false) + clôture des adhésions, via la procédure P2.
     db.execute("CALL sp_supprimer_etudiant(%s)", (student_id,))
     return Response(status_code=status.HTTP_204_NO_CONTENT)

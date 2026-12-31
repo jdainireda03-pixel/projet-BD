@@ -5,11 +5,16 @@ CREATE INDEX IF NOT EXISTS idx_activite_etat_date_debut ON activite (etat, date_
 CREATE OR REPLACE PROCEDURE sp_archiver_activites(p_annee integer)
 LANGUAGE plpgsql AS $$
 DECLARE
-    a record;
+    a           record;
+    v_prev_role text;
 BEGIN
     IF p_annee IS NULL OR p_annee < 1 OR p_annee > 9998 THEN
         RAISE EXCEPTION 'Année invalide' USING ERRCODE = '22023';
     END IF;
+
+    v_prev_role := current_setting('app.role', true);
+    PERFORM set_config('app.role', 'RVE', true);
+
     FOR a IN
         SELECT ac.*, c.nom AS club_nom, t.libelle AS type_libelle
         FROM activite ac JOIN club c ON c.id_club = ac.id_club
@@ -30,10 +35,12 @@ BEGIN
 
         UPDATE activite SET etat = 'ARCHIVEE' WHERE id_activite = a.id_activite;
     END LOOP;
+
+    PERFORM set_config('app.role', COALESCE(v_prev_role, ''), true);
 END $$;
 
 -- Les lignes archivées proviennent de la copie figée, même si le club est renommé.
-CREATE OR REPLACE VIEW v_historique_activites AS
+CREATE OR REPLACE VIEW v_historique_activites WITH (security_invoker = true) AS
 SELECT a.id_activite, a.id_club, c.nom AS club_nom,
        extract(year FROM a.date_debut)::integer AS annee,
        a.id_type, t.libelle AS type, a.titre, a.date_debut, a.date_fin, a.etat,
@@ -49,3 +56,19 @@ SELECT ar.id_activite, (ar.bilan_resume->>'id_club')::integer, ar.club_nom,
        ar.titre, ar.date_debut, ar.date_fin, 'ARCHIVEE'::varchar(20),
        (ar.bilan_resume->>'nb_participants')::integer
 FROM audit.archive_activite ar;
+
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_rw') THEN
+        GRANT SELECT ON v_historique_activites TO app_rw;
+        GRANT EXECUTE ON PROCEDURE sp_archiver_activites(integer) TO app_rw;
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_ro') THEN
+        GRANT SELECT ON v_historique_activites TO app_ro;
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_admin') THEN
+        GRANT SELECT ON v_historique_activites TO app_admin;
+        GRANT EXECUTE ON PROCEDURE sp_archiver_activites(integer) TO app_admin;
+    END IF;
+END
+$$;

@@ -6,7 +6,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from psycopg import Connection
 
-from ..auth import assert_permission
+from ..auth import assert_permission, get_jwt_user_id, set_audit_user
 from ..db import get_db, get_serializable_db
 from ..schemas import ReservationAction, ReservationCreate, to_utc_naive
 
@@ -191,7 +191,7 @@ def create_reservation(
 ) -> dict[str, Any]:
     """Crée une demande de réservation EN_ATTENTE via sp_demander_reservation."""
     demande_par = _resolve_actor(payload.demande_par, x_user_id)
-    assert_permission(conn, demande_par, "RESERVATION_DEMANDER")
+    demande_par = assert_permission(conn, demande_par, "RESERVATION_DEMANDER")
 
     out = conn.execute(
         "CALL sp_demander_reservation(%s, %s, %s, %s, %s, NULL)",
@@ -218,7 +218,7 @@ def accept_reservation(
 ) -> dict[str, Any]:
     """Accepte une réservation en isolation SERIALIZABLE (HTTP 409 en cas de conflit)."""
     traite_par = _resolve_actor(payload.traite_par if payload else None, x_user_id)
-    assert_permission(conn, traite_par, "RESERVATION_TRAITER")
+    traite_par = assert_permission(conn, traite_par, "RESERVATION_TRAITER")
     conn.execute(
         "CALL sp_traiter_reservation(%s, true, %s, NULL)",
         (reservation_id, traite_par),
@@ -235,7 +235,7 @@ def reject_reservation(
 ) -> dict[str, Any]:
     """Refuse une réservation EN_ATTENTE via sp_traiter_reservation."""
     traite_par = _resolve_actor(payload.traite_par if payload else None, x_user_id)
-    assert_permission(conn, traite_par, "RESERVATION_TRAITER")
+    traite_par = assert_permission(conn, traite_par, "RESERVATION_TRAITER")
     motif = payload.motif if payload else None
     conn.execute(
         "CALL sp_traiter_reservation(%s, false, %s, %s)",
@@ -252,10 +252,11 @@ def cancel_reservation(
     conn: Connection = Depends(get_db),
 ) -> dict[str, Any]:
     """Annule une réservation EN_ATTENTE ou ACCEPTEE et libère la salle."""
-    acteur = _resolve_actor(payload.traite_par if payload else None, x_user_id)
+    jwt_uid = get_jwt_user_id()
+    acteur = jwt_uid if jwt_uid is not None else _resolve_actor(payload.traite_par if payload else None, x_user_id)
     # Le demandeur (RESERVATION_DEMANDER) ou l'administration (RESERVATION_TRAITER) peut annuler
     if acteur is None:
-        assert_permission(conn, None, "RESERVATION_TRAITER")
+        acteur = assert_permission(conn, None, "RESERVATION_TRAITER")
     ok_row = conn.execute(
         """
         SELECT (
@@ -267,7 +268,7 @@ def cancel_reservation(
     ).fetchone()
     if not ok_row or not ok_row["autorise"]:
         assert_permission(conn, acteur, "RESERVATION_TRAITER")
-    conn.execute("SELECT set_config('app.user_id', %s, true)", (str(acteur),))
+    set_audit_user(conn, acteur)
     motif = payload.motif if payload else None
     conn.execute(
         "CALL sp_annuler_reservation(%s, %s, %s)",

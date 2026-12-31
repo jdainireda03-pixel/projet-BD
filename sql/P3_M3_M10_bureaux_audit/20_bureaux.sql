@@ -140,7 +140,7 @@ BEGIN
             p_date_debut, p_date_fin, 'EN_COURS') RETURNING id_mandat INTO p_id_mandat;
 END $$;
 
-CREATE OR REPLACE VIEW v_historique_bureaux AS
+CREATE OR REPLACE VIEW v_historique_bureaux WITH (security_invoker = true) AS
 SELECT m.id_mandat, m.id_club, c.nom AS club_nom, m.annee_univ,
        m.date_debut, m.date_fin, m.etat, p.id_poste, p.libelle AS poste,
        p.ordre, e.id_etudiant, e.nom, e.prenom, e.photo_path
@@ -149,6 +149,24 @@ JOIN bureau_membre bm ON bm.id_mandat = m.id_mandat
 JOIN poste p ON p.id_poste = bm.id_poste
 JOIN etudiant e ON e.id_etudiant = bm.id_etudiant;
 
-CREATE OR REPLACE VIEW v_bureau_courant AS
+CREATE OR REPLACE VIEW v_bureau_courant WITH (security_invoker = true) AS
 SELECT * FROM v_historique_bureaux
 WHERE etat = 'EN_COURS' AND current_date BETWEEN date_debut AND date_fin;
+
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_rw') THEN
+        GRANT SELECT ON v_historique_bureaux, v_bureau_courant TO app_rw;
+        GRANT EXECUTE ON PROCEDURE sp_clore_mandat(integer) TO app_rw;
+        GRANT EXECUTE ON PROCEDURE sp_ouvrir_mandat(integer, date, date, integer) TO app_rw;
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_ro') THEN
+        GRANT SELECT ON v_historique_bureaux, v_bureau_courant TO app_ro;
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_admin') THEN
+        GRANT SELECT ON v_historique_bureaux, v_bureau_courant TO app_admin;
+        GRANT EXECUTE ON PROCEDURE sp_clore_mandat(integer) TO app_admin;
+        GRANT EXECUTE ON PROCEDURE sp_ouvrir_mandat(integer, date, date, integer) TO app_admin;
+    END IF;
+END
+$$;

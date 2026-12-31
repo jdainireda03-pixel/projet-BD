@@ -453,7 +453,7 @@ CREATE TABLE IF NOT EXISTS modele_document (
     version            VARCHAR(20)  NOT NULL DEFAULT '1.0',
     CONSTRAINT pk_modele_document PRIMARY KEY (id_modele),
     CONSTRAINT chk_modele_document_type CHECK (
-        type IN ('AFFICHE', 'AUTORISATION', 'FICHE_ACTIVITE', 'ATTESTATION', 'BILAN')
+        type IN ('AFFICHE', 'AUTORISATION', 'FICHE_ACTIVITE', 'ATTESTATION', 'BILAN', 'TROMBINOSCOPE')
     )
 );
 

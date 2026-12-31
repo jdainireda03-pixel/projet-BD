@@ -330,3 +330,65 @@ class SponsorOut(SponsorBase):
     model_config = ConfigDict(from_attributes=True)
 
     id_parrain: int
+
+
+class AdeMemberCreate(BaseModel):
+    id_etudiant: int = Field(gt=0)
+    fonction: str = Field(min_length=1, max_length=80)
+    date_debut: date
+    date_fin: date | None = None
+
+    @field_validator("fonction")
+    @classmethod
+    def _strip_fonction(cls, value: str) -> str:
+        return _not_blank(value)
+
+    @model_validator(mode="after")
+    def _check_dates(self) -> "AdeMemberCreate":
+        if self.date_fin is not None and self.date_fin < self.date_debut:
+            raise ValueError("date_fin doit être >= date_debut")
+        return self
+
+
+class AdeMemberUpdate(BaseModel):
+    fonction: str | None = Field(default=None, min_length=1, max_length=80)
+    date_fin: date | None = None
+
+    @field_validator("fonction")
+    @classmethod
+    def _strip_fonction(cls, value: str | None) -> str | None:
+        return None if value is None else _not_blank(value)
+
+
+class SponsorshipCreate(BaseModel):
+    id_parrain: int = Field(gt=0)
+    id_club: int | None = Field(default=None, gt=0)
+    id_ade: int | None = Field(default=None, gt=0)
+    date_debut: date
+    date_fin: date | None = None
+
+    @model_validator(mode="after")
+    def _check_target_and_dates(self) -> "SponsorshipCreate":
+        if (self.id_club is None) == (self.id_ade is None):
+            raise ValueError("Un parrainage doit viser exactement un club OU un bureau ADE.")
+        if self.date_fin is not None and self.date_fin < self.date_debut:
+            raise ValueError("date_fin doit être >= date_debut")
+        return self
+
+
+class SponsorshipUpdate(BaseModel):
+    date_fin: date | None = None
+
+
+class SponsorshipOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id_parrainage: int
+    id_parrain: int
+    id_club: int | None = None
+    id_ade: int | None = None
+    club_nom: str | None = None
+    ade_nom: str | None = None
+    date_debut: date
+    date_fin: date | None = None
+

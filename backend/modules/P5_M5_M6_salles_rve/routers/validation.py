@@ -5,7 +5,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from psycopg import Connection
 
-from ..auth import assert_permission
+from ..auth import assert_permission, get_jwt_user_id
 from ..db import get_db
 from ..email_service import send_decision_email
 from ..schemas import ValidationDecisionCreate, ValidationExamineRequest
@@ -20,6 +20,9 @@ def _resolve_actor(body_actor: int | None, x_user_id: int | None) -> int | None:
 @router.get("/actors")
 def list_actors(conn: Connection = Depends(get_db)) -> list[dict[str, Any]]:
     """Retourne les comptes actifs, leur rôle et leurs permissions depuis v_permissions_utilisateur (P1)."""
+    jwt_uid = get_jwt_user_id()
+    if jwt_uid is not None:
+        assert_permission(conn, jwt_uid, "USER_GERER")
     return conn.execute(
         """
         SELECT
@@ -51,6 +54,9 @@ def get_validation_queue(
     conn: Connection = Depends(get_db),
 ) -> list[dict[str, Any]]:
     """Retourne les activités SOUMISE / EN_EXAMEN depuis la vue v_file_validation."""
+    jwt_uid = get_jwt_user_id()
+    if jwt_uid is not None:
+        assert_permission(conn, jwt_uid, "ACTIVITE_VALIDER")
     conditions: list[str] = []
     params: list[Any] = []
     if id_club is not None:
@@ -73,6 +79,9 @@ def get_validation_history(
     limit: int = Query(50, ge=1, le=200),
     conn: Connection = Depends(get_db),
 ) -> list[dict[str, Any]]:
+    jwt_uid = get_jwt_user_id()
+    if jwt_uid is not None:
+        assert_permission(conn, jwt_uid, "ACTIVITE_VALIDER")
     conditions: list[str] = []
     params: list[Any] = []
     if id_activite is not None:
@@ -115,7 +124,7 @@ def examine_activity(
 ) -> dict[str, Any]:
     """Passe une activité SOUMISE à l'état EN_EXAMEN via sp_passer_en_examen."""
     validateur = _resolve_actor(payload.id_validateur if payload else None, x_user_id)
-    assert_permission(conn, validateur, "ACTIVITE_VALIDER")
+    validateur = assert_permission(conn, validateur, "ACTIVITE_VALIDER")
     conn.execute("CALL sp_passer_en_examen(%s, %s)", (activity_id, validateur))
     return conn.execute(
         "SELECT * FROM v_file_validation WHERE id_activite = %s",
@@ -132,7 +141,7 @@ def decide_activity(
 ) -> dict[str, Any]:
     """Exécute atomiquement sp_decider_activite puis envoie un e-mail SMTP optionnel."""
     validateur = _resolve_actor(payload.id_validateur, x_user_id)
-    assert_permission(conn, validateur, "ACTIVITE_VALIDER")
+    validateur = assert_permission(conn, validateur, "ACTIVITE_VALIDER")
 
     out = conn.execute(
         "CALL sp_decider_activite(%s, %s, %s, %s, NULL)",

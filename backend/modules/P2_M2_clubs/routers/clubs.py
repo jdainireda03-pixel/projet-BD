@@ -6,6 +6,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from psycopg import Connection
 from psycopg import sql
 
+from core.deps import CurrentUser, require_permission
+
 from ..db import get_db
 from ..schemas import (
     AdhesionOut,
@@ -45,6 +47,7 @@ def _get_club_or_404(db: Connection, club_id: int) -> dict[str, Any]:
 
 @router.get("", response_model=Page[ClubOut])
 def list_clubs(
+    _user: CurrentUser = Depends(require_permission("CLUB_LIRE")),
     db: Connection = Depends(get_db),
     domaine: str | None = None,
     etat: str | None = Query(None, pattern="^(ACTIF|SUSPENDU|DISSOUS)$"),
@@ -92,7 +95,16 @@ def list_clubs(
 
 
 @router.post("", response_model=ClubOut, status_code=status.HTTP_201_CREATED)
-def create_club(payload: ClubCreate, db: Connection = Depends(get_db)) -> dict[str, Any]:
+def create_club(
+    payload: ClubCreate,
+    user: CurrentUser = Depends(require_permission("CLUB_GERER")),
+    db: Connection = Depends(get_db),
+) -> dict[str, Any]:
+    if user.role_code == "PRESIDENT":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Un président ne peut pas créer un nouveau club.",
+        )
     row = db.execute(
         """
         INSERT INTO club (nom, sigle, logo_path, domaine, description,
@@ -115,14 +127,21 @@ def create_club(payload: ClubCreate, db: Connection = Depends(get_db)) -> dict[s
 
 
 @router.get("/{club_id}", response_model=ClubOut)
-def get_club(club_id: int, db: Connection = Depends(get_db)) -> dict[str, Any]:
+def get_club(
+    club_id: int,
+    _user: CurrentUser = Depends(require_permission("CLUB_LIRE")),
+    db: Connection = Depends(get_db),
+) -> dict[str, Any]:
     return _get_club_or_404(db, club_id)
 
 
 @router.patch("/{club_id}", response_model=ClubOut)
 @router.put("/{club_id}", response_model=ClubOut, include_in_schema=False)
 def update_club(
-    club_id: int, payload: ClubUpdate, db: Connection = Depends(get_db)
+    club_id: int,
+    payload: ClubUpdate,
+    _user: CurrentUser = Depends(require_permission("CLUB_GERER")),
+    db: Connection = Depends(get_db),
 ) -> dict[str, Any]:
     _get_club_or_404(db, club_id)
     data = payload.model_dump(exclude_unset=True)
@@ -137,7 +156,11 @@ def update_club(
 
 
 @router.delete("/{club_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_club(club_id: int, db: Connection = Depends(get_db)) -> Response:
+def delete_club(
+    club_id: int,
+    _user: CurrentUser = Depends(require_permission("CLUB_GERER")),
+    db: Connection = Depends(get_db),
+) -> Response:
     deleted = db.execute(
         "DELETE FROM club WHERE id_club = %s RETURNING id_club", (club_id,)
     ).fetchone()
@@ -153,6 +176,7 @@ def delete_club(club_id: int, db: Connection = Depends(get_db)) -> Response:
 def list_members(
     club_id: int,
     actifs: bool = True,
+    _user: CurrentUser = Depends(require_permission("CLUB_LIRE")),
     db: Connection = Depends(get_db),
 ) -> list[dict[str, Any]]:
     _get_club_or_404(db, club_id)
@@ -187,8 +211,12 @@ def list_members(
     status_code=status.HTTP_201_CREATED,
 )
 def add_member(
-    club_id: int, payload: MemberAdd, db: Connection = Depends(get_db)
+    club_id: int,
+    payload: MemberAdd,
+    _user: CurrentUser = Depends(require_permission("MEMBRE_GERER")),
+    db: Connection = Depends(get_db),
 ) -> dict[str, Any]:
+    _get_club_or_404(db, club_id)
     # Procédure P2 : vérifie club ACTIF, étudiant actif, doublons et insère.
     result = db.execute(
         "CALL sp_ajouter_membre(%s, %s, %s, %s, NULL)",
@@ -207,8 +235,10 @@ def leave_member(
     club_id: int,
     member_id: int,
     payload: MemberLeave | None = None,
+    _user: CurrentUser = Depends(require_permission("MEMBRE_GERER")),
     db: Connection = Depends(get_db),
 ) -> dict[str, Any]:
+    _get_club_or_404(db, club_id)
     adhesion = db.execute(
         "SELECT id_adhesion FROM adhesion WHERE id_adhesion = %s AND id_club = %s",
         (member_id, club_id),
