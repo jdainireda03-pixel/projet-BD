@@ -98,6 +98,33 @@ export function resolveUploadUrl(path: string | null | undefined): string | null
   return clean.startsWith('uploads/') ? `/${clean}` : `/uploads/${clean}`;
 }
 
+const EQUIPMENT_LABELS: Record<string, string> = {
+  imprimante_3d: 'Imprimante 3D',
+  fer_soudure: 'Fer à souder',
+  projecteur: 'Projecteur',
+  etablis: 'Établis',
+  tableau_blanc: 'Tableau blanc',
+  reseau_fibre: 'Réseau fibre',
+  climatisation: 'Climatisation',
+  sono: 'Sonorisation',
+  micro_sans_fil: 'Micro sans fil',
+  visio: 'Visioconférence',
+  ecran_geant: 'Écran géant',
+  ecran_tv: 'Écran TV',
+  wifi: 'Wi-Fi',
+};
+
+export function formatEquipmentLabel(raw: string): string {
+  const trimmed = raw.trim();
+  const key = trimmed.toLowerCase();
+  if (EQUIPMENT_LABELS[key]) return EQUIPMENT_LABELS[key];
+  const pcMatch = key.match(/^pc_(\d+)$/);
+  if (pcMatch) return `${pcMatch[1]} PC`;
+  if (!trimmed.includes('_')) return trimmed;
+  const spaced = trimmed.replace(/_/g, ' ');
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+}
+
 export const DOC_TYPE_LABELS: Record<string, string> = {
   AFFICHE: 'Affiche',
   AUTORISATION: 'Autorisation',

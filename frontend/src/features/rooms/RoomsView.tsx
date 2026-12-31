@@ -21,7 +21,7 @@ import {
   rejectReservation,
   updateRoom,
 } from '../../lib/api';
-import { formatDateTime, formatPercent } from '../../lib/format';
+import { formatDateTime, formatEquipmentLabel, formatPercent } from '../../lib/format';
 import type {
   AvailableRoom,
   BuildingItem,
@@ -389,15 +389,16 @@ export function RoomsView({ user }: RoomsViewProps) {
                     </div>
                     <StatusBadge status={room.etat} />
                   </div>
-                  <div className="flex items-center gap-4 text-[12px] text-[#4b5565] font-mono-tabular">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-[#4b5565] font-mono-tabular">
                     <span>{room.capacite} places</span>
+                    <span className="text-[#6b7487]" aria-hidden="true">·</span>
                     <span>Occupation : {formatPercent(room.taux_occupation_pct)}</span>
                   </div>
                   {Array.isArray(room.equipements) && room.equipements.length > 0 && (
                     <div className="flex flex-wrap gap-1 pt-1">
                       {room.equipements.map((eq, i) => (
                         <span key={i} className="px-2 py-0.5 rounded bg-[#eceff4] text-[11px] text-[#4b5565]">
-                          {eq}
+                          {formatEquipmentLabel(eq)}
                         </span>
                       ))}
                     </div>
@@ -405,12 +406,17 @@ export function RoomsView({ user }: RoomsViewProps) {
                 </div>
 
                 {canManageRooms && (
-                  <div className="pt-3 border-t border-[#111827]/6 flex items-center justify-between gap-2">
-                    <button type="button" onClick={() => void openUnavailabilities(room)} className="btn-compact">
+                  <div className="pt-3 border-t border-[#111827]/6 flex flex-wrap items-center justify-between gap-2">
+                    <button type="button" onClick={() => void openUnavailabilities(room)} className="btn-compact whitespace-nowrap">
                       Indisponibilités ({room.nb_indisponibilites})
                     </button>
-                    <button type="button" onClick={() => void handleToggleRoomState(room)} className="btn-compact">
-                      {room.etat === 'DISPONIBLE' ? 'Mettre en maintenance' : 'Rendre disponible'}
+                    <button
+                      type="button"
+                      onClick={() => void handleToggleRoomState(room)}
+                      className="btn-compact whitespace-nowrap"
+                      title={room.etat === 'DISPONIBLE' ? 'Mettre en maintenance' : 'Rendre disponible'}
+                    >
+                      {room.etat === 'DISPONIBLE' ? 'Maintenance' : 'Rendre disponible'}
                     </button>
                   </div>
                 )}

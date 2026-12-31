@@ -178,7 +178,7 @@ export function DashboardView({
             {formatMad(kpi.ecart_budget_total, true)}
           </p>
           <p className="text-[12px] text-[#6b7487] font-mono-tabular">
-            {formatMad(kpi.budget_reel_total)} réel vs {formatMad(kpi.budget_prevu_bilan_total)} prévu
+            {formatMad(kpi.budget_reel_total)} réel / {formatMad(kpi.budget_prevu_bilan_total)}&nbsp;prévu
           </p>
         </div>
       </section>
