@@ -97,6 +97,64 @@ try {
 Write-Host "    Copie de pgsql/ dans $DistAppDir\pgsql..."
 Copy-Item -Recurse -Force $PgTrimmedDir (Join-Path $DistAppDir "pgsql")
 
+Write-Host "    Intégration locale des DLL Microsoft Visual C++ Runtime (x64)..." -ForegroundColor Cyan
+$CrtSearchDirs = @()
+$VsRedistRoots = @(
+    "${env:ProgramFiles}\Microsoft Visual Studio\2022",
+    "${env:ProgramFiles(x86)}\Microsoft Visual Studio\2022",
+    "${env:ProgramFiles(x86)}\Microsoft Visual Studio\2019"
+)
+foreach ($vsRoot in $VsRedistRoots) {
+    if (Test-Path $vsRoot) {
+        $patterns = @(
+            (Join-Path $vsRoot "*\VC\Redist\MSVC\*\x64\Microsoft.VC14*.CRT"),
+            (Join-Path $vsRoot "*\VC\Redist\MSVC\*\x64\Microsoft.VC14*.OpenMP")
+        )
+        $CrtSearchDirs += Get-Item -Path $patterns -ErrorAction SilentlyContinue |
+            Sort-Object FullName -Descending |
+            Select-Object -ExpandProperty FullName
+    }
+}
+$CrtSearchDirs += (Join-Path $env:SystemRoot "System32")
+
+$RequiredCrtDlls = @("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll")
+$OptionalCrtDlls = @(
+    "vcruntime140_threads.dll",
+    "msvcp140_1.dll",
+    "msvcp140_2.dll",
+    "msvcp140_atomic_wait.dll",
+    "msvcp140_codecvt_ids.dll",
+    "concrt140.dll",
+    "vcomp140.dll"
+)
+$CrtTargets = @(
+    (Join-Path $DistAppDir "pgsql\bin"),
+    $DistAppDir
+)
+$InternalDir = Join-Path $DistAppDir "_internal"
+if (Test-Path $InternalDir) { $CrtTargets += $InternalDir }
+
+$BundledCrt = @()
+foreach ($dllName in ($RequiredCrtDlls + $OptionalCrtDlls)) {
+    $srcDll = $null
+    foreach ($dir in $CrtSearchDirs) {
+        $cand = Join-Path $dir $dllName
+        if (Test-Path $cand) {
+            $srcDll = $cand
+            break
+        }
+    }
+    if ($srcDll) {
+        foreach ($targetDir in $CrtTargets) {
+            Copy-Item -Force $srcDll (Join-Path $targetDir $dllName)
+        }
+        $BundledCrt += $dllName
+    } elseif ($RequiredCrtDlls -contains $dllName) {
+        throw "DLL Microsoft Visual C++ Runtime requise introuvable : $dllName (recherché dans $($CrtSearchDirs -join ', '))"
+    }
+}
+Write-Host "    DLL VC++ intégrées ($($BundledCrt.Count)) : $($BundledCrt -join ', ')"
+
 if ($SkipInstaller) {
     Write-Host ">>> Build terminé (sans installateur Inno Setup) : $DistAppDir" -ForegroundColor Green
     exit 0
