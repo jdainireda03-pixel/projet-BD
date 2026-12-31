@@ -55,7 +55,7 @@ GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public, audit TO app_rw;
 
 -- app_ro : reporting / lecture seule (aucun accès aux tokens ni mot_de_passe_hash)
 GRANT USAGE ON SCHEMA public, audit TO app_ro;
-GRANT SELECT (id_utilisateur, login, email, id_role, id_etudiant, id_parrain, actif, derniere_connexion, cree_le)
+GRANT SELECT (id_utilisateur, login, email, id_role, id_etudiant, id_parrain, actif, doit_changer_mdp, derniere_connexion, cree_le)
     ON utilisateur TO app_ro;
 GRANT SELECT ON
     role, permission, role_permission,
@@ -69,8 +69,9 @@ GRANT SELECT ON
 TO app_ro;
 
 -- 4. Row Level Security (RLS) sur club et activite (RG7)
--- Lorsque app.club_id est défini dans la session (cas d'un PRESIDENT),
--- la lecture et la modification sont limitées à ce club uniquement.
+-- Lorsque app.club_id est défini dans la session (PRESIDENT ou BUREAU, mono ou multi-club CSV),
+-- la lecture et la modification sont limitées strictement à ce(s) club(s).
+-- Une valeur '-1' isole en mode fail-closed (aucun club visible).
 ALTER TABLE club ENABLE ROW LEVEL SECURITY;
 ALTER TABLE activite ENABLE ROW LEVEL SECURITY;
 
@@ -79,12 +80,16 @@ CREATE POLICY pol_club_president ON club
     FOR ALL
     TO app_rw, app_ro
     USING (
-        NULLIF(current_setting('app.club_id', true), '') IS NULL
-        OR id_club = NULLIF(current_setting('app.club_id', true), '')::INT
+        CASE
+            WHEN NULLIF(current_setting('app.club_id', true), '') IS NULL THEN true
+            ELSE id_club = ANY(string_to_array(current_setting('app.club_id', true), ',')::INT[])
+        END
     )
     WITH CHECK (
-        NULLIF(current_setting('app.club_id', true), '') IS NULL
-        OR id_club = NULLIF(current_setting('app.club_id', true), '')::INT
+        CASE
+            WHEN NULLIF(current_setting('app.club_id', true), '') IS NULL THEN true
+            ELSE id_club = ANY(string_to_array(current_setting('app.club_id', true), ',')::INT[])
+        END
     );
 
 DROP POLICY IF EXISTS pol_activite_president ON activite;
@@ -92,12 +97,16 @@ CREATE POLICY pol_activite_president ON activite
     FOR ALL
     TO app_rw, app_ro
     USING (
-        NULLIF(current_setting('app.club_id', true), '') IS NULL
-        OR id_club = NULLIF(current_setting('app.club_id', true), '')::INT
+        CASE
+            WHEN NULLIF(current_setting('app.club_id', true), '') IS NULL THEN true
+            ELSE id_club = ANY(string_to_array(current_setting('app.club_id', true), ',')::INT[])
+        END
     )
     WITH CHECK (
-        NULLIF(current_setting('app.club_id', true), '') IS NULL
-        OR id_club = NULLIF(current_setting('app.club_id', true), '')::INT
+        CASE
+            WHEN NULLIF(current_setting('app.club_id', true), '') IS NULL THEN true
+            ELSE id_club = ANY(string_to_array(current_setting('app.club_id', true), ',')::INT[])
+        END
     );
 
 -- 5. Fonctions, procédures et vues M1
@@ -197,12 +206,13 @@ SELECT
     COALESCE(
         array_agg(p.code ORDER BY p.code) FILTER (WHERE p.code IS NOT NULL),
         ARRAY[]::VARCHAR[]
-    ) AS permissions
+    ) AS permissions,
+    u.doit_changer_mdp
 FROM utilisateur u
 JOIN role r ON r.id_role = u.id_role
 LEFT JOIN role_permission rp ON rp.id_role = r.id_role
 LEFT JOIN permission p ON p.id_permission = rp.id_permission
-GROUP BY u.id_utilisateur, u.login, u.email, r.code, r.libelle, u.actif, u.verrouille_jusqua;
+GROUP BY u.id_utilisateur, u.login, u.email, r.code, r.libelle, u.actif, u.verrouille_jusqua, u.doit_changer_mdp;
 
 GRANT SELECT ON v_permissions_utilisateur TO app_rw, app_ro, app_admin;
 GRANT EXECUTE ON FUNCTION fn_verifier_permission(INT, VARCHAR) TO app_rw, app_ro, app_admin;

@@ -163,7 +163,21 @@ def assign_mandate_member(
     _user: CurrentUser = Depends(require_permission("MANDAT_GERER")),
     conn: Connection = Depends(get_db),
 ) -> dict[str, Any]:
-    _get_mandate_visible(conn, mandate_id)
+    mandate = _get_mandate_visible(conn, mandate_id)
+    if mandate["etat"] != "EN_COURS":
+        raise HTTPException(status_code=404, detail="Mandat en cours introuvable")
+
+    # Si l'étudiant occupe déjà un autre poste sur ce mandat, le déplacer proprement vers le nouveau poste
+    conn.execute(
+        """
+        DELETE FROM bureau_membre
+        WHERE id_mandat = %s
+          AND id_etudiant = %s
+          AND id_poste <> %s
+        """,
+        (mandate_id, payload.id_etudiant, payload.id_poste),
+    )
+
     row = conn.execute(
         """
         INSERT INTO bureau_membre (id_mandat, id_poste, id_etudiant)

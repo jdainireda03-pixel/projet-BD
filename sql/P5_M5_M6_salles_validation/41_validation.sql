@@ -264,6 +264,17 @@ BEGIN
 
     PERFORM set_config('app.role', COALESCE(v_ancien_app_role, ''), true);
 
+    -- Si l'activité est refusée, libérer automatiquement les réservations de salle associées (RG5)
+    IF v_decision = 'REFUSEE' AND to_regclass('public.reservation') IS NOT NULL THEN
+        UPDATE reservation
+        SET statut      = 'ANNULEE',
+            traite_par  = p_id_validateur,
+            traite_le   = (now() AT TIME ZONE 'UTC'),
+            motif_refus = COALESCE(motif_refus, 'Activité refusée par la RVE')
+        WHERE id_activite = p_id_activite
+          AND statut IN ('EN_ATTENTE', 'ACCEPTEE');
+    END IF;
+
     -- 6. Créer la notification atomiquement (si la table notification est présente)
     IF to_regclass('public.notification') IS NULL THEN
         RAISE EXCEPTION 'Table notification absente : exécuter 42_notifications.sql avant sp_decider_activite.'

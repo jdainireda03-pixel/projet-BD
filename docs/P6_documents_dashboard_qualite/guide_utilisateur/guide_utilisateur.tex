@@ -1,0 +1,566 @@
+\documentclass[11pt,a4paper]{article}
+
+% --- Encodage, langue et typographie académique ---
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{newpxtext,newpxmath}
+\usepackage[scaled=0.88]{inconsolata}
+\usepackage{microtype}
+\usepackage{setspace}
+
+% --- Géométrie et palette sobre ---
+\usepackage[a4paper,top=2.5cm,bottom=2.5cm,left=2.4cm,right=2.4cm,headheight=17pt]{geometry}
+\usepackage{xcolor}
+\usepackage{needspace}
+\definecolor{EnsetNavy}{HTML}{0E3660}
+\definecolor{RuleGray}{HTML}{94A3B8}
+\definecolor{FrameGray}{HTML}{CBD5E1}
+\definecolor{MutedText}{HTML}{475569}
+
+% --- Figures, tableaux, en-têtes et liens ---
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{lastpage}
+\usepackage{titlesec}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{hyperref}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=EnsetNavy,
+    urlcolor=EnsetNavy,
+    citecolor=EnsetNavy,
+    plainpages=false,
+    pdftitle={Guide Utilisateur — Application de Gestion des Activités Parauniversitaires},
+    pdfauthor={AKOUTTIF, BARKHIOUI, JDAINI, LATIF, RABBANI, ZANGARA MOKOYENA — ENSET Mohammedia},
+    pdfsubject={Module SGBDR/SQL — Filière GLSID — ENSET Mohammedia}
+}
+
+% --- Hiérarchie des titres (style académique classique) ---
+\titleformat{\section}
+  {\needspace{7\baselineskip}\Large\bfseries\color{EnsetNavy}}
+  {\thesection.}
+  {0.6em}
+  {}
+  [\vspace{3pt}{\color{EnsetNavy!55}\titlerule[0.5pt]}]
+\titlespacing*{\section}{0pt}{22pt}{10pt}
+
+\titleformat{\subsection}
+  {\needspace{5\baselineskip}\large\bfseries\color{black}}
+  {\thesubsection}
+  {0.65em}
+  {}
+\titlespacing*{\subsection}{0pt}{14pt}{5pt}
+
+\titleformat{\subsubsection}
+  {\normalsize\bfseries\itshape\color{black}}
+  {\thesubsubsection}
+  {0.5em}
+  {}
+\titlespacing*{\subsubsection}{0pt}{10pt}{4pt}
+
+% --- En-têtes et pieds de page discrets ---
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{MutedText}\textsc{Guide utilisateur — Activités parauniversitaires}}
+\fancyhead[R]{\small\color{EnsetNavy}\textsc{ENSET Mohammedia}}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{RuleGray}\leaders\hrule height \headrulewidth\hfill}}
+\fancyfoot[L]{\footnotesize\color{MutedText}Département Mathématiques Informatique — Filière GLSID}
+\fancyfoot[R]{\footnotesize\color{MutedText}\thepage\ / \pageref{LastPage}}
+\renewcommand{\footrulewidth}{0.3pt}
+\renewcommand{\footrule}{\hbox to\headwidth{\color{FrameGray}\leaders\hrule height \footrulewidth\hfill}}
+
+% --- Légendes et figures ---
+\captionsetup{
+    font={small},
+    labelfont={bf,color=EnsetNavy},
+    textfont={it,color=MutedText},
+    skip=7pt
+}
+\captionsetup[sub]{
+    font={footnotesize},
+    labelfont={bf,color=EnsetNavy},
+    textfont={normalfont,color=MutedText},
+    skip=4pt
+}
+
+\newcommand{\framedimg}[2]{%
+  {\setlength{\fboxsep}{0pt}\setlength{\fboxrule}{0.4pt}%
+   \fcolorbox{FrameGray}{white}{\includegraphics[width=#1]{#2}}}%
+}
+
+% --- Rythme de lecture académique ---
+\setstretch{1.15}
+\setlength{\parindent}{1.4em}
+\setlength{\parskip}{3.5pt}
+\setlist[itemize]{leftmargin=1.8em, itemsep=2.5pt, topsep=4pt}
+\setlist[enumerate]{leftmargin=1.9em, itemsep=3pt, topsep=4pt}
+\renewcommand{\arraystretch}{1.24}
+
+\begin{document}
+
+% =============================================================================
+% PAGE DE GARDE — CONFORME AU MODÈLE OFFICIEL ENSET MOHAMMEDIA (SGBDR/SQL)
+% =============================================================================
+\begin{titlepage}
+\pagenumbering{Alph}
+\thispagestyle{empty}
+\begin{center}
+    \includegraphics[width=\textwidth]{assets/entete_enset_uh2c.png}
+
+    \vspace{1.0cm}
+
+    {\fontsize{17}{21}\selectfont\bfseries
+    Département Mathématiques Informatique\par}
+    \vspace{0.25cm}
+    {\fontsize{16}{20}\selectfont\bfseries\color{EnsetNavy}
+    Module SGBDR/SQL\par}
+
+    \vspace{1.8cm}
+
+    {\color{EnsetNavy}\rule{\textwidth}{0.9pt}}\\[0.85cm]
+    {\fontsize{15}{19}\selectfont\scshape\bfseries\color{EnsetNavy}
+    Guide Utilisateur\par}
+    \vspace{0.5cm}
+    {\fontsize{21}{28}\selectfont\bfseries
+    APPLICATION DE GESTION\\
+    DES ACTIVITÉS PARAUNIVERSITAIRES\par}
+    \vspace{0.8cm}
+    {\color{EnsetNavy}\rule{\textwidth}{0.9pt}}
+
+    \vspace{1.8cm}
+
+    \noindent
+    \begin{minipage}[t]{0.57\textwidth}
+        \raggedright
+        {\fontsize{12}{16.5}\selectfont
+        \underline{\textbf{Réalisé par}} \textbf{:}\\[0.55em]
+        Mohamed Elamine \textsc{Akouttif}\\
+        Anas \textsc{Barkhioui}\\
+        Mohammed-Reda \textsc{Jdaini}\\
+        Hatim \textsc{Latif}\\
+        Mahmoud \textsc{Rabbani}\\
+        Julius Freddy \textsc{Zangara Mokoyena}\\[0.85em]
+        \textbf{Filière :} GLSID\\
+        {\small\color{MutedText}\itshape Génie du Logiciel et des Systèmes Informatiques Distribués}
+        }
+    \end{minipage}%
+    \hfill
+    \begin{minipage}[t]{0.38\textwidth}
+        \raggedright
+        {\fontsize{12}{16.5}\selectfont
+        \underline{\textbf{Supervisé par}} \textbf{:}\\[0.55em]
+        \textbf{Pre N. BENMOUSSA}
+        }
+    \end{minipage}
+
+    \vfill
+
+    {\color{RuleGray}\rule{0.48\textwidth}{0.5pt}}\\[0.4cm]
+    {\fontsize{13.5}{17}\selectfont\bfseries
+    Année Universitaire : 2026/2027\par}
+\end{center}
+\end{titlepage}
+
+% =============================================================================
+% TABLE DES MATIÈRES
+% =============================================================================
+\newpage
+\pagenumbering{arabic}
+\setcounter{page}{1}
+{\setstretch{1.02}\setlength{\parskip}{1.5pt}\tableofcontents}
+\newpage
+
+% =============================================================================
+% SECTION 1 — PRÉSENTATION GÉNÉRALE ET RÔLES
+% =============================================================================
+\section{Présentation générale et rôles}
+
+Ce guide décrit l'utilisation quotidienne de l'application de gestion des activités parauniversitaires de l'ENSET Mohammedia. L'outil regroupe au même endroit les clubs étudiants, leurs bureaux et mandats, l'annuaire des étudiants, l'Association des Étudiants (ADE), les parrains, le suivi des activités, la réservation des salles, la validation par le Responsable de la Vie Étudiante (RVE), l'édition des documents PDF et les statistiques annuelles.
+
+\subsection{Les sept rôles de l'application}
+
+L'interface affiche uniquement les menus et les actions autorisés pour le compte connecté (tableau~\ref{tab:roles}).
+
+\begin{table}[H]
+\centering
+\caption{Droits et responsabilités associés aux sept profils utilisateurs.}
+\label{tab:roles}
+\begin{tabularx}{\textwidth}{>{\bfseries\raggedright\arraybackslash}p{4.4cm} X}
+\toprule
+Rôle & Actions autorisées \\
+\midrule
+Administrateur système & Gestion des comptes utilisateurs et des droits, consultation du journal de suivi, archivage annuel et accès à l'ensemble des rubriques. \\
+\addlinespace[3pt]
+Responsable Vie Étudiante (RVE) & Suivi des clubs et de l'annuaire étudiant, examen des activités soumises (validation ou refus motivé), édition des documents officiels et consultation du tableau de bord. \\
+\addlinespace[3pt]
+Gestionnaire des salles & Gestion des locaux du campus et traitement des demandes de réservation (acceptation ou refus). \\
+\addlinespace[3pt]
+Président de club & Gestion de son club, de ses adhérents et de son bureau, dépôt et suivi des activités, demandes de salles, saisie des bilans et présences, édition des PDF du club. \\
+\addlinespace[3pt]
+Membre de bureau & Création et suivi des activités de son ou ses clubs, demandes de salles, saisie des bilans et des présences, génération des documents du club. \\
+\addlinespace[3pt]
+Étudiant & Consultation des clubs, des activités et du calendrier, accès à sa fiche personnelle et téléchargement de ses propres attestations de participation. \\
+\addlinespace[3pt]
+Parrain & Consultation des clubs, du calendrier des événements et de son profil. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\noindent\textit{Attribution automatique des rôles étudiants.} À chaque ajout d'un étudiant dans l'annuaire (formulaire ou import CSV), l'application crée son compte avec le rôle \textit{Étudiant}. Dès qu'il occupe un poste dans le mandat en cours d'un club, son compte passe automatiquement au rôle \textit{Membre de bureau} ou \textit{Président de club}. Lorsque le mandat se clôt ou que l'étudiant quitte le bureau sans autre mandat actif, le compte repasse au rôle \textit{Étudiant} sans intervention manuelle.
+
+% =============================================================================
+% SECTION 2 — CONNEXION, PREMIER ACCÈS ET PROFIL
+% =============================================================================
+\section{Connexion, premier accès et profil personnel}
+
+\subsection{Accéder au portail}
+
+L'écran d'accueil demande un identifiant (nom d'utilisateur ou adresse e-mail, sans tenir compte des majuscules) et un mot de passe (figure~\ref{fig:login}). Après validation du formulaire, l'application ouvre l'espace correspondant au rôle du compte.
+
+\begin{figure}[H]
+    \centering
+    \framedimg{0.9\textwidth}{../assets/screenshots/01_connexion.png}
+    \caption{Page de connexion de l'application.}
+    \label{fig:login}
+\end{figure}
+
+\subsection{Première connexion d'un étudiant ou d'un parrain}
+
+Lorsqu'un étudiant est inscrit dans l'annuaire, son identifiant de connexion est son adresse e-mail et son mot de passe initial suit le format \texttt{ENSET@<CNE/Massar>} (par exemple \texttt{ENSET@M1600000001}). Pour un parrain, l'identifiant est également son adresse e-mail, accompagné du mot de passe initial remis par le service de la Vie Étudiante.
+
+À la première connexion, un écran intermédiaire impose de choisir un mot de passe personnel d'au moins 8 caractères (figure~\ref{fig:firstlogin}). Le reste du portail demeure inaccessible tant que ce changement n'est pas confirmé. Si l'utilisateur oublie son mot de passe par la suite, l'administrateur peut réinitialiser le compte afin de revenir à cette procédure.
+
+\begin{figure}[H]
+    \centering
+    \framedimg{0.9\textwidth}{../assets/screenshots/14_premier_acces_mdp.png}
+    \caption{Écran de définition du mot de passe personnel imposé lors du premier accès.}
+    \label{fig:firstlogin}
+\end{figure}
+
+\subsection{Profil personnel et changement de mot de passe}
+
+En cliquant sur son nom en bas du menu latéral ou sur \textit{Mon profil}, chaque utilisateur retrouve ses informations (identité, rôle actif, filière pour les étudiants) et peut modifier son mot de passe à tout moment (figure~\ref{fig:profil}). Sur un compte étudiant, la barre latérale n'affiche que les rubriques qui le concernent.
+
+\begin{figure}[H]
+    \centering
+    \framedimg{0.94\textwidth}{../assets/screenshots/15_profil_etudiant.png}
+    \caption{Page de profil et navigation simplifiée pour un compte étudiant.}
+    \label{fig:profil}
+\end{figure}
+
+% =============================================================================
+% SECTION 3 — TABLEAU DE BORD ET EXPORTS
+% =============================================================================
+\section{Tableau de bord et exports statistiques}
+
+Le tableau de bord résume l'activité des clubs sur l'ensemble des années enregistrées ou sur une année universitaire choisie dans le sélecteur en haut à droite (figure~\ref{fig:dashboard}).
+
+\begin{figure}[H]
+    \centering
+    \framedimg{0.96\textwidth}{../assets/screenshots/02_tableau_de_bord.png}
+    \caption{Tableau de bord : indicateurs clés, évolution mensuelle, classement des clubs et répartition par état.}
+    \label{fig:dashboard}
+\end{figure}
+
+\subsection{Indicateurs et graphiques affichés}
+
+Les quatre compteurs du haut indiquent le nombre total d'activités programmées (avec le nombre d'activités réalisées ou clôturées), le taux de réalisation calculé sur les activités validées, le total et la moyenne des participants réels, ainsi que l'écart entre le budget prévu et le budget réel en dirhams (MAD).
+
+En dessous, l'histogramme mensuel compare les activités programmées et réalisées mois par mois ; passer le curseur sur une barre affiche le détail chiffré du mois. À droite, un classement présente les cinq clubs les plus actifs selon leur nombre d'activités et la participation cumulée. La partie inférieure complète la lecture avec la répartition par catégorie (Conférence, Atelier, Compétition, Sortie, Culturelle, Sportive, Caritative) et le décompte par étape du cycle de vie.
+
+\subsection{Actualisation et export des données}
+
+Le bouton \textit{Actualiser} recalcule les agrégats à partir des dernières activités, présences et bilans enregistrés. Le bouton d'export télécharge les statistiques au format CSV ou Excel (avec encodage UTF-8 adapté aux accents français) afin de les réutiliser dans un tableur ou un rapport d'établissement.
+
+% =============================================================================
+% SECTION 4 — CLUBS, ADHÉSIONS ET MANDATS DE BUREAU
+% =============================================================================
+\section{Gestion des clubs, adhésions et bureaux}
+
+\subsection{Catalogue des clubs}
+
+La page \textit{Clubs et bureaux} recense les clubs de l'école avec leur sigle, leur domaine, leur état (\textit{Actif}, \textit{En sommeil} ou \textit{Dissous}) et le nombre d'adhérents actifs (figure~\ref{fig:clubs}). Les profils autorisés peuvent y créer un club, modifier ses informations, téléverser son logo ou ouvrir son trombinoscope PDF.
+
+\begin{figure}[H]
+    \centering
+    \framedimg{0.96\textwidth}{../assets/screenshots/04_clubs_liste.png}
+    \caption{Liste des clubs étudiants de l'ENSET Mohammedia.}
+    \label{fig:clubs}
+\end{figure}
+
+\subsection{Membres, mandats et composition du bureau}
+
+L'ouverture d'un club donne accès à trois onglets. L'onglet \textit{Membres} sert à consulter les adhérents actifs, inscrire un étudiant dans le club, préciser sa fonction et clore une adhésion ; un étudiant ne peut pas avoir deux adhésions actives simultanées dans le même club. L'onglet \textit{Activités} regroupe les événements portés par ce club.
+
+L'onglet \textit{Bureau et mandats} gère les mandats annuels et l'affectation des postes de responsabilité : Président, Vice-président, Secrétaire général, Trésorier et responsables de pôles (figure~\ref{fig:bureau}).
+
+\begin{figure}[H]
+    \centering
+    \framedimg{0.96\textwidth}{../assets/screenshots/05_club_bureau.png}
+    \caption{Composition du bureau et suivi du mandat en cours d'un club.}
+    \label{fig:bureau}
+\end{figure}
+
+\noindent\textit{Règles de gestion des mandats.} Un club n'a qu'un seul mandat en cours à la fois ; lors d'un renouvellement, l'ouverture du nouveau mandat clôt le précédent. Un étudiant peut siéger au bureau de plusieurs clubs, mais ne peut présider qu'un seul club actif à la fois. Si son poste change dans le même mandat, ses autorisations se mettent à jour sans qu'il soit nécessaire de le retirer puis de le réinscrire.
+
+% =============================================================================
+% SECTION 5 — ANNUAIRE ÉTUDIANT, ADE ET PARRAINS
+% =============================================================================
+\section{Annuaire étudiant, ADE et parrains}
+
+\subsection{Consultation, ajout et import de la liste étudiante}
+
+La rubrique \textit{Étudiants} affiche le nom, le CNE/Massar, la filière, l'année d'étude, les coordonnées et le statut de chaque étudiant (figure~\ref{fig:etudiants}). La colonne \textit{Rôle et clubs} indique en direct sa fonction associative et les sigles des clubs auxquels il appartient.
+
+\begin{figure}[H]
+    \centering
+    \framedimg{0.96\textwidth}{../assets/screenshots/06_etudiants.png}
+    \caption{Annuaire des étudiants avec filtres de recherche, statut et rôles par club.}
+    \label{fig:etudiants}
+\end{figure}
+
+Pour l'administration et le service de la Vie Étudiante, le bouton \textit{+ Nouvel étudiant} ouvre une fenêtre de saisie et crée le compte utilisateur en même temps que la fiche. Le bouton \textit{Importer CSV} permet de charger une liste complète depuis un fichier tableur tout en signalant les doublons. Les icônes placées en fin de ligne servent à modifier la fiche, à téléverser la photo utilisée sur les trombinoscopes ou à désactiver l'étudiant.
+
+\subsection{Désactivation et réactivation}
+
+Un étudiant n'est jamais supprimé physiquement afin de conserver la cohérence des bilans, présences et attestations passés. Sa désactivation clôt ses adhésions en cours, le retire des bureaux actifs, désactive son compte et révoque ses sessions. Pour le retrouver, il suffit de basculer le filtre de statut en haut du tableau sur \textit{Désactivés} ou \textit{Tous}, puis de cliquer sur \textit{Réactiver}.
+
+\subsection{Bureau ADE et parrains}
+
+La page \textit{ADE et parrains} réunit deux onglets : la gestion des mandats du bureau de l'Association des Étudiants (avec accès direct au trombinoscope ADE) et l'annuaire des enseignants ou partenaires parrains qui accompagnent les clubs (figure~\ref{fig:ade}).
+
+\begin{figure}[H]
+    \centering
+    \framedimg{0.96\textwidth}{../assets/screenshots/07_ade_parrains.png}
+    \caption{Gestion des membres du bureau de l'ADE et des parrains.}
+    \label{fig:ade}
+\end{figure}
+
+% =============================================================================
+% SECTION 6 — ACTIVITÉS, CALENDRIER, BILANS ET PRÉSENCES
+% =============================================================================
+\section{Activités, calendrier, bilans et présences}
+
+\subsection{Cycle de vie d'une activité}
+
+Toute activité passe par un enchaînement d'états contrôlés entre le club organisateur et le service de la Vie Étudiante :
+
+\begin{center}
+\textit{Brouillon} $\longrightarrow$ \textit{Soumise} $\longrightarrow$ \textit{En examen} $\longrightarrow$ \textit{Validée} $\longrightarrow$ \textit{Réalisée} $\longrightarrow$ \textit{Clôturée}
+\end{center}
+
+Si le RVE refuse une demande, le club peut la remettre à l'état \textit{Brouillon} pour la corriger avant une nouvelle soumission. Une activité non réalisée peut aussi être passée à l'état \textit{Annulée}. La liste générale permet de filtrer les événements par état, par type ou par mot-clé (figure~\ref{fig:activites}).
+
+\begin{figure}[H]
+    \centering
+    \framedimg{0.96\textwidth}{../assets/screenshots/08_activites.png}
+    \caption{Liste des activités avec filtres par état et par catégorie.}
+    \label{fig:activites}
+\end{figure}
+
+\subsection{Fiche détaillée, intervenants, présences et bilan}
+
+Cliquer sur une ligne ouvre la fiche complète de l'activité (figure~\ref{fig:actdetail}). En haut, seuls les boutons de changement d'état permis par le rôle connecté apparaissent (\textit{Soumettre}, \textit{Marquer réalisée}, \textit{Clôturer}, etc.).
+
+\begin{figure}[H]
+    \centering
+    \framedimg{0.96\textwidth}{../assets/screenshots/08b_activite_detail.png}
+    \caption{Fiche détaillée d'une activité validée.}
+    \label{fig:actdetail}
+\end{figure}
+
+La fiche réunit les caractéristiques de l'événement (dates, club organisateur, nombre prévu de participants, budget prévisionnel, description et objectifs), la liste des intervenants invités, la feuille de présence et le bilan post-activité. Le pointage des présences détermine quels étudiants pourront obtenir une attestation nominative. Le bilan enregistre le nombre réel de participants, les dépenses effectives, la synthèse, les points forts, les difficultés rencontrées, les prix éventuels et la note de satisfaction.
+
+\noindent\textit{Condition de clôture.} Le passage à l'état \textit{Clôturée} n'est accepté qu'une fois le bilan post-activité saisi. Après clôture, les données de l'activité sont verrouillées afin de préserver les chiffres des rapports annuels.
+
+\subsection{Calendrier des événements}
+
+L'onglet \textit{Calendrier} affiche les activités programmées sur une grille mensuelle (figure~\ref{fig:calendrier}). Les boutons \textit{Précédent}, \textit{Aujourd'hui} et \textit{Suivant} font défiler les mois, et un clic sur un événement ouvre directement sa fiche.
+
+\begin{figure}[H]
+    \centering
+    \framedimg{0.96\textwidth}{../assets/screenshots/09_calendrier.png}
+    \caption{Vue mensuelle du calendrier des activités.}
+    \label{fig:calendrier}
+\end{figure}
+
+% =============================================================================
+% SECTION 7 — SALLES, RÉSERVATIONS ET VALIDATION RVE
+% =============================================================================
+\section{Salles, réservations et validation RVE}
+
+\subsection{Consultation des locaux et demande de réservation}
+
+L'écran \textit{Salles et réservations} liste les amphithéâtres, salles de séminaire, laboratoires et terrains disponibles, avec filtres par bâtiment, par type et par capacité minimale (figure~\ref{fig:salles}). Pour réserver un espace :
+
+\begin{enumerate}
+    \item sélectionnez l'activité concernée, la salle souhaitée et le créneau horaire (date de début et de fin) ;
+    \item envoyez la demande : elle prend le statut \textit{En attente} et le gestionnaire des salles reçoit une notification ;
+    \item le gestionnaire accepte ou refuse la demande.
+\end{enumerate}
+
+Le système bloque toute double réservation acceptée sur la même salle et le même créneau, y compris lorsque deux demandes concurrentes sont validées au même instant.
+
+\begin{figure}[H]
+    \centering
+    \framedimg{0.96\textwidth}{../assets/screenshots/10_salles_reservations.png}
+    \caption{Liste des salles du campus et gestion des réservations.}
+    \label{fig:salles}
+\end{figure}
+
+\subsection{Validation des activités par le RVE}
+
+La page \textit{Validation} regroupe les dossiers soumis par les clubs en attente d'avis du Responsable de la Vie Étudiante (figure~\ref{fig:rve}). Le RVE peut placer un dossier en cours d'examen, l'approuver (l'activité devient \textit{Validée} et son autorisation PDF devient générable) ou le refuser.
+
+Tout refus impose la saisie d'un motif qui sera visible par le club. En cas de refus, les réservations de salles encore ouvertes pour cette activité sont annulées automatiquement afin de libérer les locaux. Chaque décision génère une notification consultable via l'icône de cloche en haut à droite de l'interface.
+
+\begin{figure}[H]
+    \centering
+    \framedimg{0.96\textwidth}{../assets/screenshots/03_validation_rve.png}
+    \caption{File des activités en attente de décision du Responsable de la Vie Étudiante.}
+    \label{fig:rve}
+\end{figure}
+
+% =============================================================================
+% SECTION 8 — DOCUMENTS OFFICIELS PDF
+% =============================================================================
+\section{Centre de documents officiels PDF}
+
+La rubrique \textit{Documents} permet d'éditer, prévisualiser, imprimer et télécharger les six modèles de documents officiels de l'ENSET Mohammedia (figure~\ref{fig:docs}). Chaque PDF produit reçoit un numéro de référence séquentiel unique (par exemple \texttt{AUT-2026-0015}) et s'ajoute à l'historique consultable au bas de la page.
+
+\begin{figure}[H]
+    \centering
+    \framedimg{0.96\textwidth}{../assets/screenshots/11_documents_pdf.png}
+    \caption{Espace de génération, d'aperçu et d'historique des documents PDF.}
+    \label{fig:docs}
+\end{figure}
+
+\subsection{Générer ou retrouver un document}
+
+\begin{enumerate}
+    \item Choisissez l'un des six modèles dans le panneau de gauche.
+    \item Sélectionnez la cible correspondante (club, bureau ADE, activité ou couple activité/étudiant).
+    \item Cliquez sur \textit{Générer et prévisualiser} pour afficher le PDF dans le panneau de droite, ou utilisez directement \textit{Télécharger} et \textit{Imprimer}.
+    \item Utilisez la barre de recherche du tableau \textit{Documents générés} (par référence, club ou activité) pour télécharger à nouveau un document déjà émis.
+\end{enumerate}
+
+\subsection{Les six modèles officiels}
+
+Les trombinoscopes de club et du bureau ADE présentent les membres sur une grille fixe de 12 cartes par page (3 colonnes sur 4 lignes) indiquant la photo ou les initiales, le nom, la fonction et la filière. L'affiche d'activité au format A4 rassemble le club organisateur, la date, la salle, les intervenants, la présentation et les objectifs (figure~\ref{fig:pdfs1}).
+
+L'autorisation officielle n'est délivrée que pour une activité validée, réalisée ou clôturée ; elle reprend les données de l'événement, la décision du RVE et les emplacements de signatures. La feuille de présence propose un tableau d'émargement de 25 lignes par page, vierge avant l'activité ou rempli après le pointage. Enfin, l'attestation nominative certifie la participation d'un étudiant non absent à une activité validée ou réalisée ; un étudiant connecté ne peut éditer que sa propre attestation (figure~\ref{fig:pdfs2}).
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}[b]{0.315\textwidth}
+        \centering
+        \framedimg{\dimexpr\textwidth-0.8pt\relax}{../assets/pdf_samples/sample_trombinoscope.png}
+        \caption{Trombinoscope club}
+    \end{subfigure}\hfill
+    \begin{subfigure}[b]{0.315\textwidth}
+        \centering
+        \framedimg{\dimexpr\textwidth-0.8pt\relax}{../assets/pdf_samples/sample_trombinoscope_ade.png}
+        \caption{Trombinoscope ADE}
+    \end{subfigure}\hfill
+    \begin{subfigure}[b]{0.315\textwidth}
+        \centering
+        \framedimg{\dimexpr\textwidth-0.8pt\relax}{../assets/pdf_samples/sample_affiche.png}
+        \caption{Affiche d'activité A4}
+    \end{subfigure}
+    \caption{Exemples générés : trombinoscopes (12 portraits par page) et affiche A4.}
+    \label{fig:pdfs1}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}[b]{0.315\textwidth}
+        \centering
+        \framedimg{\dimexpr\textwidth-0.8pt\relax}{../assets/pdf_samples/sample_autorisation.png}
+        \caption{Autorisation officielle}
+    \end{subfigure}\hfill
+    \begin{subfigure}[b]{0.315\textwidth}
+        \centering
+        \framedimg{\dimexpr\textwidth-0.8pt\relax}{../assets/pdf_samples/sample_presence.png}
+        \caption{Feuille de présence}
+    \end{subfigure}\hfill
+    \begin{subfigure}[b]{0.315\textwidth}
+        \centering
+        \framedimg{\dimexpr\textwidth-0.8pt\relax}{../assets/pdf_samples/sample_attestation.png}
+        \caption{Attestation nominative}
+    \end{subfigure}
+    \caption{Exemples générés : autorisation RVE, feuille de présence et attestation de participation.}
+    \label{fig:pdfs2}
+\end{figure}
+
+% =============================================================================
+% SECTION 9 — HISTORIQUE, ARCHIVAGE ET ADMINISTRATION
+% =============================================================================
+\section{Historique, archivage et administration}
+
+\subsection{Archives annuelles et journal de suivi}
+
+Accessible à l'administrateur et au RVE, la page \textit{Historique et suivi} rassemble les archives des activités et des anciens bureaux d'une année sur l'autre, avec export CSV et fonction d'archivage de fin d'année (figure~\ref{fig:audit}). Un onglet dédié donne également accès au journal horodaté des opérations importantes (créations, modifications, validations et clôtures), filtrable par période, type d'action ou utilisateur.
+
+\begin{figure}[H]
+    \centering
+    \framedimg{0.96\textwidth}{../assets/screenshots/12_historique_audit.png}
+    \caption{Archives multi-années des activités et journal de suivi.}
+    \label{fig:audit}
+\end{figure}
+
+\subsection{Administration des comptes et des droits}
+
+Réservé à l'administrateur système, l'écran \textit{Utilisateurs et droits} permet de rechercher un compte par nom, e-mail ou CNE, et de filtrer la liste par rôle ou par statut (figure~\ref{fig:admin}). L'administrateur peut créer un compte de personnel, activer ou suspendre un accès (sans pouvoir désactiver son propre compte), ou réinitialiser le mot de passe d'un étudiant vers son mot de passe initial \texttt{ENSET@<CNE>} afin de déclencher un nouveau changement obligatoire à la connexion suivante. Un second onglet présente la matrice des droits par rôle.
+
+\begin{figure}[H]
+    \centering
+    \framedimg{0.96\textwidth}{../assets/screenshots/13_administration.png}
+    \caption{Gestion des comptes utilisateurs, filtres et matrice des droits.}
+    \label{fig:admin}
+\end{figure}
+
+% =============================================================================
+% SECTION 10 — FOIRE AUX QUESTIONS
+% =============================================================================
+\clearpage
+\section{Foire aux questions et résolution d'incidents}
+
+Le tableau~\ref{tab:faq} rassemble les situations courantes rencontrées lors de l'utilisation du portail et la démarche à suivre dans chaque cas.
+
+\begin{table}[H]
+\centering
+\caption{Réponses aux problèmes fréquents.}
+\label{tab:faq}
+\begin{tabularx}{\textwidth}{>{\bfseries\raggedright\arraybackslash}p{4.9cm} X}
+\toprule
+Situation & Cause et marche à suivre \\
+\midrule
+Je viens d'être ajouté comme étudiant : quels sont mes identifiants ? & Connectez-vous avec votre adresse e-mail et le mot de passe initial \texttt{ENSET@<CNE/Massar>}. L'application vous demandera aussitôt de définir votre mot de passe personnel. \\
+\addlinespace[4pt]
+Mon compte indique encore « Étudiant » alors que je suis membre du bureau d'un club. & Vérifiez auprès du président ou du RVE que votre affectation figure bien dans le mandat \textit{En cours} du club (onglet \textit{Bureau et mandats}). Le rôle s'actualise dès l'enregistrement. \\
+\addlinespace[4pt]
+Impossible de nommer un étudiant Président du club. & Un étudiant ne peut présider qu'un seul club actif à la fois. Il doit d'abord céder sa présidence actuelle avant d'être nommé président ailleurs. \\
+\addlinespace[4pt]
+Le bouton de clôture d'une activité réalisée échoue ou reste bloqué. & Le bilan post-activité (participants réels, budget réel, synthèse) doit être enregistré avant de clôturer l'activité. \\
+\addlinespace[4pt]
+Impossible d'éditer l'autorisation officielle PDF d'une activité. & Ce document n'est disponible qu'à partir du moment où l'activité est à l'état \textit{Validée}, \textit{Réalisée} ou \textit{Clôturée}. \\
+\addlinespace[4pt]
+Une demande de réservation de salle est refusée pour conflit horaire. & La salle est déjà acceptée pour une autre activité sur tout ou partie de la plage demandée. Choisissez une autre salle ou un autre créneau dans \textit{Salles et réservations}. \\
+\addlinespace[4pt]
+Un étudiant n'apparaît plus dans l'annuaire après sa désactivation. & L'annuaire filtre par défaut sur les étudiants \textit{Actifs}. Sélectionnez \textit{Désactivés} ou \textit{Tous} en haut du tableau pour afficher sa fiche et cliquer sur \textit{Réactiver}. \\
+\addlinespace[4pt]
+Mot de passe oublié. & Contactez l'administrateur système ou le service de la Vie Étudiante pour réinitialiser l'accès depuis l'écran \textit{Utilisateurs et droits}. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\end{document}

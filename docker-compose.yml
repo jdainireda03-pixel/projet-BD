@@ -55,7 +55,16 @@ services:
       - ./backend:/app
       - ./uploads:/app/uploads
 
-  # frontend: (à compléter par le collègue en charge de l'interface)
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: projet_bd_frontend
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "${FRONTEND_PORT:-5173}:80"
 
 volumes:
   pgdata:

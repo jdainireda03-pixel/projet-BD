@@ -172,6 +172,7 @@ class StudentUpdate(BaseModel):
     telephone: str | None = Field(default=None, max_length=30)
     date_naissance: date | None = None
     photo_path: str | None = Field(default=None, max_length=255)
+    actif: bool | None = None
 
     @field_validator("cne_massar", "nom", "prenom", "filiere")
     @classmethod
@@ -189,6 +190,9 @@ class StudentOut(StudentBase):
 
     id_etudiant: int
     actif: bool = True
+    role_code: str | None = None
+    compte_actif: bool | None = None
+    clubs_actifs: list[str] = Field(default_factory=list)
 
 
 class ImportLine(BaseModel):
