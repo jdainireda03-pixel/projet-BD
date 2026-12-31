@@ -200,6 +200,46 @@ def check_existing_instance(instance_file: Path) -> str | None:
     return None
 
 
+class SingleInstanceLock:
+    """OS-level Windows named mutex preventing concurrent launches during slow first-run init."""
+
+    def __init__(self, name: str = f"Local\\{APP_NAME}-SingleInstance") -> None:
+        self.name = name
+        self._handle: int | None = None
+
+    def acquire(self) -> bool:
+        if not is_windows():
+            return True
+        import ctypes
+
+        error_already_exists = 183
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_bool, ctypes.c_wchar_p]
+        kernel32.CreateMutexW.restype = ctypes.c_void_p
+        kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+        kernel32.CloseHandle.restype = ctypes.c_bool
+
+        handle = kernel32.CreateMutexW(None, False, self.name)
+        last_err = ctypes.get_last_error()
+        if not handle:
+            return True
+        if last_err == error_already_exists:
+            kernel32.CloseHandle(handle)
+            return False
+        self._handle = int(handle)
+        return True
+
+    def release(self) -> None:
+        if self._handle and is_windows():
+            import ctypes
+
+            kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+            kernel32.CloseHandle.restype = ctypes.c_bool
+            kernel32.CloseHandle(self._handle)
+            self._handle = None
+
+
 def show_error_dialog(title: str, message: str) -> None:
     if is_windows():
         try:
@@ -245,6 +285,7 @@ class PortablePostgres:
         self.logger = logger
         self.port = DEFAULT_PG_PORT
         self.started = False
+        self.owns_process = False
 
     def _exe(self, name: str) -> str:
         suffix = ".exe" if is_windows() else ""
@@ -347,7 +388,8 @@ class PortablePostgres:
                     if len(lines) >= 4:
                         self.port = int(lines[3].strip())
                         self.started = True
-                        self.logger.info("PostgreSQL déjà actif sur le port %d", self.port)
+                        self.owns_process = False
+                        self.logger.info("PostgreSQL déjà actif sur le port %d (géré par un autre processus).", self.port)
                         return self.port
                 except (OSError, ValueError):
                     pass
@@ -381,6 +423,7 @@ class PortablePostgres:
             detail = self._tail_log()
             raise RuntimeError(f"Échec démarrage PostgreSQL (code {res.returncode}).\n{detail}")
         self.started = True
+        self.owns_process = True
         return self.port
 
     def ensure_database(self) -> None:
@@ -492,7 +535,7 @@ class PortablePostgres:
         self.logger.info("Schéma et jeu d'essai complet chargés.")
 
     def stop(self) -> None:
-        if not self.started:
+        if not self.started or not self.owns_process:
             return
         self.logger.info("Arrêt propre de PostgreSQL...")
         try:
@@ -788,6 +831,31 @@ def main() -> int:
     pgsql_dir = get_resource_path("pgsql", "pgsql")
     icon_path = get_resource_path("app.ico", "desktop/app.ico")
 
+    instance_lock: SingleInstanceLock | None = None
+    if not args.smoke_test and not args.serve_only:
+        instance_lock = SingleInstanceLock()
+        if not instance_lock.acquire():
+            if args.reset_db:
+                show_info_dialog(
+                    APP_NAME,
+                    "ENSET Vie Étudiante est déjà ouvert.\nVeuillez fermer l'application avant de réinitialiser la base de démonstration.",
+                )
+                return 0
+            logger.info("Une autre instance est déjà en cours de démarrage ou active — attente de mise au premier plan...")
+            deadline = time.monotonic() + 30.0
+            while time.monotonic() < deadline:
+                existing_url = check_existing_instance(instance_file)
+                if existing_url:
+                    if focus_existing_instance(existing_url):
+                        logger.info("Instance déjà active sur %s — fenêtre ramenée au premier plan.", existing_url)
+                    elif not args.no_browser:
+                        logger.info("Instance déjà active sur %s — ouverture du navigateur.", existing_url)
+                        webbrowser.open(existing_url)
+                    return 0
+                time.sleep(0.5)
+            logger.warning("Impossible de contacter l'instance existante après 30 s.")
+            return 0
+
     if not args.smoke_test and not args.reset_db and not args.serve_only:
         existing_url = check_existing_instance(instance_file)
         if existing_url:
@@ -797,6 +865,8 @@ def main() -> int:
                 logger.info("Instance déjà active sur %s — ouverture du navigateur.", existing_url)
                 if not args.no_browser:
                     webbrowser.open(existing_url)
+            if instance_lock is not None:
+                instance_lock.release()
             return 0
 
     runtime_env = load_or_create_runtime_env(env_file)
@@ -931,6 +1001,8 @@ def main() -> int:
             pass
         if pg is not None:
             pg.stop()
+        if instance_lock is not None:
+            instance_lock.release()
 
 
 if __name__ == "__main__":

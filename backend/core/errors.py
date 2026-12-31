@@ -1,9 +1,13 @@
 """Centralized exception handlers mapping PostgreSQL SQLSTATEs & validation errors cleanly."""
 
+import logging
+
 from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from psycopg import Error as PsycopgError
+
+logger = logging.getLogger(__name__)
 
 SQLSTATE_TO_STATUS = {
     "23P01": status.HTTP_409_CONFLICT,             # exclusion_violation
@@ -52,6 +56,7 @@ def register_exception_handlers(app: FastAPI) -> None:
         code = exc.sqlstate or ""
         http_status = SQLSTATE_TO_STATUS.get(code, status.HTTP_500_INTERNAL_SERVER_ERROR)
         if http_status == 500:
+            logger.exception("Erreur interne PostgreSQL (sqlstate=%s) : %s", code or "N/A", exc)
             message = "Erreur interne de la base de données."
         else:
             message = (
