@@ -46,17 +46,28 @@ jobs:
         run: ./desktop/build_windows.ps1
 
       - name: Smoke test packaged executable
+        timeout-minutes: 5
         shell: pwsh
         run: |
           $exe = Resolve-Path "dist/ENSET-VieEtudiante/ENSET-VieEtudiante.exe"
-          $proc = Start-Process -FilePath $exe -ArgumentList "--smoke-test" -PassThru -Wait
+          $log = "$env:LOCALAPPDATA\ENSET-VieEtudiante\logs\launcher.log"
+          $pgLog = "$env:LOCALAPPDATA\ENSET-VieEtudiante\logs\postgres.log"
+          $proc = Start-Process -FilePath $exe -ArgumentList "--smoke-test" -PassThru
+          $finished = $proc.WaitForExit(180000)
+          if (-not $finished) {
+            Write-Warning "Smoke test timed out after 180s — stopping process tree..."
+            Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+            Get-Process postgres -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+            if (Test-Path $log) { Write-Host "=== launcher.log ==="; Get-Content $log -Tail 120 }
+            if (Test-Path $pgLog) { Write-Host "=== postgres.log ==="; Get-Content $pgLog -Tail 120 }
+            throw "Smoke test timed out after 180 seconds"
+          }
           if ($proc.ExitCode -ne 0) {
-            $log = "$env:LOCALAPPDATA\ENSET-VieEtudiante\logs\launcher.log"
-            if (Test-Path $log) { Get-Content $log -Tail 80 }
-            $pgLog = "$env:LOCALAPPDATA\ENSET-VieEtudiante\logs\postgres.log"
-            if (Test-Path $pgLog) { Get-Content $pgLog -Tail 80 }
+            if (Test-Path $log) { Write-Host "=== launcher.log ==="; Get-Content $log -Tail 120 }
+            if (Test-Path $pgLog) { Write-Host "=== postgres.log ==="; Get-Content $pgLog -Tail 120 }
             throw "Smoke test failed with exit code $($proc.ExitCode)"
           }
+          if (Test-Path $log) { Write-Host "=== launcher.log ==="; Get-Content $log -Tail 40 }
 
       - name: Upload installer artifact
         uses: actions/upload-artifact@v4
