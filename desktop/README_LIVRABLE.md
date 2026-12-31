@@ -11,12 +11,9 @@ Installateur Windows 10/11 autonome (**aucun prérequis** : pas besoin de Docker
 1. Double-cliquez sur **`ENSET-VieEtudiante-Setup.exe`** (aucun droit administrateur requis).
 2. Si Windows SmartScreen affiche *« Windows a protégé votre ordinateur »* (exécutable non signé pour projet académique), cliquez sur **Informations complémentaires → Exécuter quand même**.
 3. Suivez l'assistant d'installation puis lancez **ENSET Vie Étudiante** depuis le Bureau ou le menu Démarrer.
-4. Au **premier lancement** (~10 à 15 s), l'application initialise automatiquement PostgreSQL 15 en local (`127.0.0.1:5433`), charge le schéma complet (M1–M10) et le jeu de démonstration, puis ouvre votre navigateur par défaut.
-5. Une icône **ENSET** apparaît dans la zone de notification (près de l'horloge) avec :
-   - **Ouvrir ENSET Vie Étudiante**
-   - **Réinitialiser la base de démo**
-   - **Ouvrir le dossier des logs**
-   - **Quitter** *(arrête proprement le serveur web et PostgreSQL)*
+4. Au **premier lancement** (~10 à 15 s), l'application initialise automatiquement PostgreSQL 15 en local (`127.0.0.1:5433`), charge le schéma complet (M1–M10) et le jeu de démonstration, puis s'ouvre dans sa **fenêtre Windows dédiée** (Microsoft Edge WebView2, intégrée à Windows 10/11).
+5. La fermeture de la fenêtre arrête proprement l'API locale et PostgreSQL.
+   *(Astuce : si WebView2 est absent sur un très ancien poste Windows 10, l'application bascule automatiquement vers le navigateur par défaut avec une icône dans la zone de notification. Le mode navigateur peut aussi être forcé avec `--browser`.)*
 
 ---
 
@@ -36,8 +33,8 @@ Installateur Windows 10/11 autonome (**aucun prérequis** : pas besoin de Docker
 
 ## 3. Réinitialisation & Données locales
 
-- Pour repartir sur le jeu de démonstration d'origine : utilisez le menu Démarrer → **ENSET Vie Étudiante → Réinitialiser la base de démo** (ou l'icône près de l'horloge).
-- Toutes les données locales sont stockées dans **`%LOCALAPPDATA%\ENSET-VieEtudiante\`** (`pgdata/`, `uploads/`, `logs/`).
+- Pour repartir sur le jeu de démonstration d'origine : utilisez le menu Démarrer → **ENSET Vie Étudiante → Réinitialiser la base de démo**.
+- Toutes les données locales sont stockées dans **`%LOCALAPPDATA%\ENSET-VieEtudiante\`** (`pgdata/`, `uploads/`, `webview/`, `logs/`).
 - La désinstallation via Windows propose de conserver ou de supprimer ces données locales.
 
 ---
