@@ -27,6 +27,7 @@ LANGUAGE plpgsql AS $$
 DECLARE
     m mandat%ROWTYPE;
     date_reference date;
+    v_poste_libelle VARCHAR(60);
 BEGIN
     SELECT * INTO m FROM mandat WHERE id_mandat = NEW.id_mandat FOR SHARE;
     IF NOT FOUND OR m.etat = 'ANNULE' THEN
@@ -42,6 +43,25 @@ BEGIN
     ) THEN
         RAISE EXCEPTION 'L’étudiant doit être adhérent du club à la date de référence' USING ERRCODE = '23514';
     END IF;
+
+    -- Unicité de présidence active : un étudiant ne peut présider qu'un seul club à la fois
+    IF m.etat = 'EN_COURS' THEN
+        SELECT libelle INTO v_poste_libelle FROM poste WHERE id_poste = NEW.id_poste;
+        IF lower(COALESCE(v_poste_libelle, '')) LIKE 'président%' AND EXISTS (
+            SELECT 1
+            FROM bureau_membre bm2
+            JOIN mandat m2 ON m2.id_mandat = bm2.id_mandat
+            JOIN poste p2  ON p2.id_poste = bm2.id_poste
+            WHERE bm2.id_etudiant = NEW.id_etudiant
+              AND m2.etat = 'EN_COURS'
+              AND m2.id_club <> m.id_club
+              AND lower(p2.libelle) LIKE 'président%'
+        ) THEN
+            RAISE EXCEPTION 'Cet étudiant est déjà président d''un autre club pour un mandat en cours.'
+                USING ERRCODE = '23514';
+        END IF;
+    END IF;
+
     RETURN NEW;
 END $$;
 
@@ -110,6 +130,85 @@ END $$;
 DROP TRIGGER IF EXISTS trg_bureau_president_adhesion ON bureau_membre;
 CREATE TRIGGER trg_bureau_president_adhesion AFTER INSERT OR UPDATE OR DELETE ON bureau_membre
 FOR EACH ROW EXECUTE FUNCTION fn_bureau_president_adhesion();
+
+-- Synchronisation dynamique du rôle applicatif (PRESIDENT / BUREAU / ETUDIANT)
+-- à chaque modification de bureau_membre ou de l'état d'un mandat.
+CREATE OR REPLACE FUNCTION fn_bureau_sync_role() RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+    IF to_regprocedure('fn_sync_student_role(integer)') IS NULL THEN
+        RETURN NULL;
+    END IF;
+    IF TG_OP IN ('UPDATE', 'DELETE') THEN
+        PERFORM fn_sync_student_role(OLD.id_etudiant);
+    END IF;
+    IF TG_OP IN ('INSERT', 'UPDATE') THEN
+        PERFORM fn_sync_student_role(NEW.id_etudiant);
+    END IF;
+    RETURN NULL;
+END $$;
+
+DROP TRIGGER IF EXISTS trg_bureau_sync_role ON bureau_membre;
+CREATE TRIGGER trg_bureau_sync_role AFTER INSERT OR UPDATE OR DELETE ON bureau_membre
+FOR EACH ROW EXECUTE FUNCTION fn_bureau_sync_role();
+
+CREATE OR REPLACE FUNCTION fn_mandat_sync_roles() RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_rec RECORD;
+BEGIN
+    IF OLD.etat IS NOT DISTINCT FROM NEW.etat THEN
+        RETURN NULL;
+    END IF;
+
+    -- Lorsqu'un mandat EN_COURS se termine ou est annulé, réinitialiser adhesion.fonction du président sortant
+    IF OLD.etat = 'EN_COURS' AND NEW.etat <> 'EN_COURS' THEN
+        UPDATE adhesion a
+        SET fonction = 'Membre'
+        WHERE a.id_club = NEW.id_club
+          AND a.date_fin IS NULL
+          AND lower(a.fonction) LIKE 'président%'
+          AND a.id_etudiant IN (
+              SELECT bm.id_etudiant
+              FROM bureau_membre bm
+              JOIN poste p ON p.id_poste = bm.id_poste
+              WHERE bm.id_mandat = NEW.id_mandat
+                AND lower(p.libelle) LIKE 'président%'
+          )
+          AND NOT EXISTS (
+              SELECT 1
+              FROM bureau_membre bm2
+              JOIN mandat m2 ON m2.id_mandat = bm2.id_mandat
+              JOIN poste p2  ON p2.id_poste = bm2.id_poste
+              WHERE m2.id_club = NEW.id_club
+                AND m2.etat = 'EN_COURS'
+                AND bm2.id_etudiant = a.id_etudiant
+                AND lower(p2.libelle) LIKE 'président%'
+          );
+    END IF;
+
+    IF to_regprocedure('fn_sync_student_role(integer)') IS NOT NULL THEN
+        FOR v_rec IN
+            SELECT DISTINCT id_etudiant
+            FROM bureau_membre
+            WHERE id_mandat = NEW.id_mandat
+        LOOP
+            PERFORM fn_sync_student_role(v_rec.id_etudiant);
+        END LOOP;
+    END IF;
+
+    RETURN NULL;
+END $$;
+
+DROP TRIGGER IF EXISTS trg_mandat_sync_roles ON mandat;
+CREATE TRIGGER trg_mandat_sync_roles AFTER UPDATE OF etat ON mandat
+FOR EACH ROW EXECUTE FUNCTION fn_mandat_sync_roles();
 
 CREATE OR REPLACE PROCEDURE sp_clore_mandat(p_id_mandat integer)
 LANGUAGE plpgsql AS $$

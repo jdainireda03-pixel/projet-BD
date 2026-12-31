@@ -5,7 +5,7 @@ from pydantic import BaseModel, EmailStr, Field
 
 
 class LoginRequest(BaseModel):
-    login: str = Field(min_length=1, max_length=60)
+    login: str = Field(min_length=1, max_length=150)
     password: str = Field(min_length=1, max_length=128)
 
 
@@ -36,9 +36,16 @@ class UserProfile(BaseModel):
     id_etudiant: int | None = None
     id_parrain: int | None = None
     club_id: int | None = None
+    club_ids: list[int] = Field(default_factory=list)
     actif: bool = True
+    doit_changer_mdp: bool = False
     derniere_connexion: datetime | None = None
     verrouille_jusqua: datetime | None = None
+    etudiant_nom: str | None = None
+    etudiant_prenom: str | None = None
+    etudiant_cne: str | None = None
+    etudiant_filiere: str | None = None
+    etudiant_annee: int | None = None
     permissions: list[str] = Field(default_factory=list)
 
 
@@ -51,7 +58,7 @@ class TokenResponse(BaseModel):
 
 
 class UserCreate(BaseModel):
-    login: str = Field(min_length=3, max_length=60)
+    login: str = Field(min_length=3, max_length=150)
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
     role_code: str = Field(

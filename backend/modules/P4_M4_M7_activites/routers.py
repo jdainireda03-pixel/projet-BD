@@ -423,10 +423,23 @@ def upsert_report(
 @activities_router.get("/{activity_id}/attendance")
 def list_attendance(
     activity_id: int,
-    _user: CurrentUser = Depends(require_permission("CLUB_LIRE")),
+    user: CurrentUser = Depends(require_permission("CLUB_LIRE")),
     conn: Connection = Depends(get_db),
 ) -> list[dict[str, Any]]:
     _get_activity_or_404(conn, activity_id)
+    if user.role_code == "ETUDIANT":
+        if user.id_etudiant is None:
+            return []
+        return conn.execute(
+            """
+            SELECT p.id_activite, p.id_etudiant, p.present,
+                   e.cne_massar, e.nom, e.prenom, e.filiere, e.annee_etude
+            FROM presence p
+            JOIN etudiant e ON e.id_etudiant = p.id_etudiant
+            WHERE p.id_activite = %s AND p.id_etudiant = %s
+            """,
+            (activity_id, user.id_etudiant),
+        ).fetchall()
     return conn.execute(
         """
         SELECT p.id_activite, p.id_etudiant, p.present,

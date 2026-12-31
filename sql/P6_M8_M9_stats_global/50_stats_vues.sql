@@ -63,6 +63,8 @@ $$;
 -- 3. Vues matérialisées (rafraîchissables via REFRESH MATERIALIZED VIEW CONCURRENTLY)
 -- -----------------------------------------------------------------------------
 
+DROP VIEW IF EXISTS v_kpi_global, v_stats_club, v_evolution_mensuelle, v_budget_comparatif CASCADE;
+
 DROP MATERIALIZED VIEW IF EXISTS mv_stats_club_annee CASCADE;
 CREATE MATERIALIZED VIEW mv_stats_club_annee AS
 SELECT
@@ -81,9 +83,18 @@ SELECT
     ROUND(COALESCE(AVG(b.nb_participants_reels), 0)::NUMERIC, 2) AS participants_moyen,
     COALESCE(SUM(a.budget_prevu), 0.00)::NUMERIC(12, 2)          AS budget_prevu_total,
     COALESCE(SUM(b.budget_reel), 0.00)::NUMERIC(12, 2)           AS budget_reel_total,
-    COALESCE(SUM(COALESCE(b.budget_reel, 0.00) - a.budget_prevu), 0.00)::NUMERIC(12, 2) AS ecart_budget,
+    COALESCE(
+        SUM(b.budget_reel - a.budget_prevu) FILTER (WHERE b.id_activite IS NOT NULL),
+        0.00
+    )::NUMERIC(12, 2)                                            AS ecart_budget,
     COUNT(b.prix_obtenus) FILTER (WHERE NULLIF(btrim(b.prix_obtenus), '') IS NOT NULL)::INT AS nb_prix_obtenus,
-    ROUND(AVG(b.note_satisfaction)::NUMERIC, 2)                  AS note_moyenne
+    ROUND(AVG(b.note_satisfaction)::NUMERIC, 2)                  AS note_moyenne,
+    COUNT(a.id_activite) FILTER (WHERE a.etat = 'ARCHIVEE')::INT AS nb_archivees,
+    COUNT(b.id_activite)::INT                                    AS nb_bilans,
+    COALESCE(
+        SUM(a.budget_prevu) FILTER (WHERE b.id_activite IS NOT NULL),
+        0.00
+    )::NUMERIC(12, 2)                                            AS budget_prevu_bilan_total
 FROM activite a
 JOIN club c ON c.id_club = a.id_club
 LEFT JOIN bilan b ON b.id_activite = a.id_activite
@@ -101,7 +112,7 @@ SELECT
     t.id_type,
     t.libelle                                                    AS type_activite,
     COUNT(a.id_activite)::INT                                    AS nb_activites,
-    COUNT(a.id_activite) FILTER (WHERE a.etat IN ('REALISEE', 'CLOTUREE'))::INT AS nb_realisees_cloturees,
+    COUNT(a.id_activite) FILTER (WHERE a.etat IN ('REALISEE', 'CLOTUREE', 'ARCHIVEE'))::INT AS nb_realisees_cloturees,
     COALESCE(SUM(b.nb_participants_reels), 0)::INT               AS participants_reels_total,
     COALESCE(SUM(a.budget_prevu), 0.00)::NUMERIC(12, 2)          AS budget_prevu_total,
     COALESCE(SUM(b.budget_reel), 0.00)::NUMERIC(12, 2)           AS budget_reel_total
@@ -141,7 +152,10 @@ SELECT
     ROUND(COALESCE(AVG(b.nb_participants_reels), 0)::NUMERIC, 2) AS participants_moyen,
     COALESCE(SUM(a.budget_prevu), 0.00)::NUMERIC(12, 2)          AS budget_prevu_total,
     COALESCE(SUM(b.budget_reel), 0.00)::NUMERIC(12, 2)           AS budget_reel_total,
-    COALESCE(SUM(COALESCE(b.budget_reel, 0.00) - a.budget_prevu), 0.00)::NUMERIC(12, 2) AS ecart_budget_total,
+    COALESCE(
+        SUM(b.budget_reel - a.budget_prevu) FILTER (WHERE b.id_activite IS NOT NULL),
+        0.00
+    )::NUMERIC(12, 2)                                            AS ecart_budget_total,
     COUNT(b.prix_obtenus) FILTER (WHERE NULLIF(btrim(b.prix_obtenus), '') IS NOT NULL)::INT AS nb_prix_obtenus,
     ROUND(
         (
@@ -152,7 +166,12 @@ SELECT
             )::NUMERIC
         ) * 100,
         2
-    ) AS taux_realisation_pct
+    ) AS taux_realisation_pct,
+    COUNT(b.id_activite)::INT                                    AS nb_bilans,
+    COALESCE(
+        SUM(a.budget_prevu) FILTER (WHERE b.id_activite IS NOT NULL),
+        0.00
+    )::NUMERIC(12, 2)                                            AS budget_prevu_bilan_total
 FROM activite a
 LEFT JOIN bilan b ON b.id_activite = a.id_activite
 GROUP BY fn_annee_univ_de_date(a.date_debut);
@@ -186,8 +205,16 @@ SELECT
     COUNT(a.id_activite)::INT                                    AS nb_activites,
     COALESCE(SUM(a.budget_prevu), 0.00)::NUMERIC(12, 2)          AS budget_prevu_total,
     COALESCE(SUM(b.budget_reel), 0.00)::NUMERIC(12, 2)           AS budget_reel_total,
-    COALESCE(SUM(COALESCE(b.budget_reel, 0.00) - a.budget_prevu), 0.00)::NUMERIC(12, 2) AS ecart_budget,
-    (GROUPING(fn_annee_univ_de_date(a.date_debut)) = 1 OR GROUPING(c.nom) = 1) AS is_sous_total
+    COALESCE(
+        SUM(b.budget_reel - a.budget_prevu) FILTER (WHERE b.id_activite IS NOT NULL),
+        0.00
+    )::NUMERIC(12, 2)                                            AS ecart_budget,
+    (GROUPING(fn_annee_univ_de_date(a.date_debut)) = 1 OR GROUPING(c.nom) = 1) AS is_sous_total,
+    COUNT(b.id_activite)::INT                                    AS nb_bilans,
+    COALESCE(
+        SUM(a.budget_prevu) FILTER (WHERE b.id_activite IS NOT NULL),
+        0.00
+    )::NUMERIC(12, 2)                                            AS budget_prevu_bilan_total
 FROM activite a
 JOIN club c ON c.id_club = a.id_club
 LEFT JOIN bilan b ON b.id_activite = a.id_activite

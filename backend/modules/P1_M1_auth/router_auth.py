@@ -9,10 +9,11 @@ from psycopg import Connection
 from core.config import get_settings
 from core.database import get_db
 from core.deps import (
+    CLUB_SCOPED_ROLES,
     CurrentUser,
-    _resolve_president_club_id,
     apply_pg_session_context,
     get_current_user,
+    resolve_officer_club_ids,
 )
 from core.rate_limit import enforce_login_rate_limit
 from core.security import (
@@ -48,12 +49,19 @@ def _build_user_profile(conn: Connection, user_id: int) -> tuple[UserProfile, di
             v.actif,
             v.verrouille_jusqua,
             v.permissions,
+            v.doit_changer_mdp,
             u.id_etudiant,
             u.id_parrain,
             u.derniere_connexion,
-            u.mot_de_passe_hash
+            u.mot_de_passe_hash,
+            e.nom         AS etudiant_nom,
+            e.prenom      AS etudiant_prenom,
+            e.cne_massar  AS etudiant_cne,
+            e.filiere     AS etudiant_filiere,
+            e.annee_etude AS etudiant_annee
         FROM v_permissions_utilisateur v
         JOIN utilisateur u ON u.id_utilisateur = v.id_utilisateur
+        LEFT JOIN etudiant e ON e.id_etudiant = u.id_etudiant
         WHERE v.id_utilisateur = %s
         """,
         (user_id,),
@@ -64,9 +72,10 @@ def _build_user_profile(conn: Connection, user_id: int) -> tuple[UserProfile, di
             detail="Identifiants invalides.",
         )
 
-    club_id = None
-    if row["role_code"] == "PRESIDENT":
-        club_id = _resolve_president_club_id(conn, row["id_etudiant"])
+    club_ids: list[int] = []
+    if row["role_code"] in CLUB_SCOPED_ROLES:
+        club_ids = resolve_officer_club_ids(conn, row["id_etudiant"], row["role_code"])
+    club_id = club_ids[0] if club_ids else None
 
     profile = UserProfile(
         id_utilisateur=row["id_utilisateur"],
@@ -77,9 +86,16 @@ def _build_user_profile(conn: Connection, user_id: int) -> tuple[UserProfile, di
         id_etudiant=row["id_etudiant"],
         id_parrain=row["id_parrain"],
         club_id=club_id,
+        club_ids=club_ids,
         actif=row["actif"],
+        doit_changer_mdp=bool(row["doit_changer_mdp"]),
         derniere_connexion=row["derniere_connexion"],
         verrouille_jusqua=row["verrouille_jusqua"],
+        etudiant_nom=row["etudiant_nom"],
+        etudiant_prenom=row["etudiant_prenom"],
+        etudiant_cne=row["etudiant_cne"],
+        etudiant_filiere=row["etudiant_filiere"],
+        etudiant_annee=row["etudiant_annee"],
         permissions=list(row["permissions"] or []),
     )
     return profile, row
@@ -119,13 +135,16 @@ def login(
     request: Request,
     conn: Connection = Depends(get_db),
 ) -> TokenResponse:
+    identifier = payload.login.strip()
     user_row = conn.execute(
         """
         SELECT id_utilisateur, mot_de_passe_hash, actif, verrouille_jusqua
         FROM utilisateur
-        WHERE login = %s
+        WHERE lower(login) = lower(%s) OR lower(email) = lower(%s)
+        ORDER BY (lower(login) = lower(%s)) DESC, id_utilisateur ASC
+        LIMIT 1
         """,
-        (payload.login.strip(),),
+        (identifier, identifier, identifier),
     ).fetchone()
 
     if not user_row:
@@ -172,7 +191,7 @@ def login(
     )
 
     profile, _ = _build_user_profile(conn, user_row["id_utilisateur"])
-    apply_pg_session_context(conn, profile.id_utilisateur, profile.role_code, profile.club_id, client_ip)
+    apply_pg_session_context(conn, profile.id_utilisateur, profile.role_code, profile.club_ids, client_ip)
     return _issue_tokens(conn, profile)
 
 
@@ -293,6 +312,7 @@ def reset_password(
         """
         UPDATE utilisateur
         SET mot_de_passe_hash = %s,
+            doit_changer_mdp = false,
             tentatives_echec = 0,
             verrouille_jusqua = NULL
         WHERE id_utilisateur = %s
@@ -334,8 +354,13 @@ def change_password(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Mot de passe actuel incorrect.",
         )
+    if payload.new_password == payload.current_password:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Le nouveau mot de passe doit être différent du mot de passe actuel.",
+        )
     conn.execute(
-        "UPDATE utilisateur SET mot_de_passe_hash = %s WHERE id_utilisateur = %s",
+        "UPDATE utilisateur SET mot_de_passe_hash = %s, doit_changer_mdp = false WHERE id_utilisateur = %s",
         (hash_password(payload.new_password), user.id_utilisateur),
     )
     return {"message": "Mot de passe mis à jour."}

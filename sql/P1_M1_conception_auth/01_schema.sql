@@ -106,13 +106,14 @@ CREATE TABLE IF NOT EXISTS parrain (
 -- 4. Comptes utilisateurs et jetons (M1 - P1)
 CREATE TABLE IF NOT EXISTS utilisateur (
     id_utilisateur     SERIAL,
-    login              VARCHAR(60)  NOT NULL,
+    login              VARCHAR(150) NOT NULL,
     mot_de_passe_hash  VARCHAR(255) NOT NULL,
     email              VARCHAR(150) NOT NULL,
     id_role            INT          NOT NULL,
     id_etudiant        INT,
     id_parrain         INT,
     actif              BOOLEAN      NOT NULL DEFAULT true,
+    doit_changer_mdp   BOOLEAN      NOT NULL DEFAULT false,
     derniere_connexion TIMESTAMP,
     tentatives_echec   INT          NOT NULL DEFAULT 0,
     verrouille_jusqua  TIMESTAMP,
@@ -507,3 +508,16 @@ CREATE TABLE IF NOT EXISTS audit.archive_activite (
     CONSTRAINT pk_archive_activite PRIMARY KEY (id_archive),
     CONSTRAINT uq_archive_activite_id UNIQUE (id_activite)
 );
+
+-- Migrations idempotentes sur utilisateur (compatibilité avec bases existantes)
+ALTER TABLE utilisateur ALTER COLUMN login TYPE VARCHAR(150);
+ALTER TABLE utilisateur ADD COLUMN IF NOT EXISTS doit_changer_mdp BOOLEAN NOT NULL DEFAULT false;
+
+CREATE INDEX IF NOT EXISTS idx_utilisateur_etudiant
+    ON utilisateur (id_etudiant) WHERE id_etudiant IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_utilisateur_parrain
+    ON utilisateur (id_parrain) WHERE id_parrain IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_utilisateur_lower_login
+    ON utilisateur (lower(login));
+CREATE INDEX IF NOT EXISTS idx_utilisateur_lower_email
+    ON utilisateur (lower(email));
